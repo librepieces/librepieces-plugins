@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/audit-log",
+  "version": "0.1.0",
+  "description": "Records LibrePieces audit events, serves the platform audit log and applies its retention period",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "audit-log",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

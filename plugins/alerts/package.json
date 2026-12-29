@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/alerts",
+  "version": "0.1.0",
+  "description": "Emails the project's alert receivers when a production flow run fails: the first failure per flow each day right away, the rest in a daily summary",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "alerts",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

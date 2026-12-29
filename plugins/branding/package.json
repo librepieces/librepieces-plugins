@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/branding",
+  "version": "0.1.0",
+  "description": "Turns on custom appearance: the platform name, colors and logos set in Platform Admin replace the default brand in the app, emails and resume pages",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "branding",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@librepieces-plugins/agents",
+  "version": "0.1.0",
+  "description": "Chat with AI for LibrePieces: conversations, memory and the API side of the agent runs the worker executes",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "agents",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  },
+  "dependencies": {
+    "zod": "4.3.6"
+  }
+}

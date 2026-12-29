@@ -1,0 +1,17 @@
+{
+  "name": "@librepieces-plugins/scim",
+  "version": "0.1.0",
+  "description": "SCIM 2.0 user and group provisioning for LibrePieces: identity providers such as Okta and Microsoft Entra ID create, update and deactivate users and sync groups as team projects",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "scim",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  },
+  "dependencies": {
+    "zod": "4.3.6"
+  }
+}

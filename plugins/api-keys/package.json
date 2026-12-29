@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/api-keys",
+  "version": "0.1.0",
+  "description": "Platform API keys: create, list and revoke the sk- keys that call the LibrePieces API as the platform",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "api-keys",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

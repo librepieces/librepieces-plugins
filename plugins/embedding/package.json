@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/embedding",
+  "version": "0.1.0",
+  "description": "Embeds LibrePieces in another product: signing keys, managed authentication with signed JWTs, allowed embed origins and the vendor embed script",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "embedding",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

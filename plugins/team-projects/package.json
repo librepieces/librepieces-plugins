@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/team-projects",
+  "version": "0.1.0",
+  "description": "Lifts the one team project limit of the community plan, or sets it from AP_TEAM_PROJECTS_LIMIT",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "team-projects",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@librepieces-plugins/piece-sets",
+  "version": "0.1.0",
+  "description": "Piece sets: choose which pieces, actions and triggers each project can use, and which actions a flow must contain to publish",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "piece-sets",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  },
+  "dependencies": {
+    "zod": "4.3.6"
+  }
+}

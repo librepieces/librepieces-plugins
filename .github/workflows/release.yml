@@ -1,0 +1,76 @@
+name: Release a plugin
+
+on:
+  push:
+    tags:
+      - '*-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: librepieces-plugins
+
+      - uses: actions/checkout@v4
+        with:
+          repository: librepieces/librepieces
+          path: librepieces
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build the plugin SDK
+        working-directory: librepieces
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          node packages/librepieces/plugin-sdk/build.mjs
+
+      - name: Resolve the plugin from the tag
+        working-directory: librepieces-plugins
+        run: |
+          ID="${GITHUB_REF_NAME%-v*}"
+          VERSION="${GITHUB_REF_NAME##*-v}"
+          if [ ! -f "plugins/$ID/package.json" ]; then
+            echo "::error::No plugin named $ID"
+            exit 1
+          fi
+          DECLARED="$(node -p "require('./plugins/$ID/package.json').version")"
+          if [ "$DECLARED" != "$VERSION" ]; then
+            echo "::error::Tag says $VERSION, plugins/$ID/package.json says $DECLARED"
+            exit 1
+          fi
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build and pack
+        working-directory: librepieces-plugins
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          node scripts/build.mjs "$ID"
+          cd "plugins/$ID"
+          npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: librepieces-plugins
+        run: |
+          TGZ="$(ls "$RUNNER_TEMP"/*.tgz)"
+          SHA="$(sha256sum "$TGZ" | cut -d' ' -f1)"
+          echo "$SHA" > "$TGZ.sha256"
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$TGZ")"
+          NOTES="Add to \`packages/librepieces/plugins/plugins.json\` in LibrePieces:
+
+          \`\`\`json
+          { \"id\": \"$ID\", \"version\": \"$VERSION\", \"url\": \"$URL\", \"sha256\": \"$SHA\" }
+          \`\`\`"
+          gh release create "$GITHUB_REF_NAME" "$TGZ" "$TGZ.sha256" --title "$ID $VERSION" --notes "$NOTES"

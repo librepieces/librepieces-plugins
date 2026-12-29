@@ -1,0 +1,20 @@
+{
+  "name": "librepieces-plugins",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "plugins/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@librepieces/plugin-sdk": "file:../librepieces/packages/librepieces/plugin-sdk",
+    "@types/node": "24.11.0",
+    "@types/react": "19.2.14",
+    "esbuild": "0.28.1",
+    "typescript": "5.5.4"
+  }
+}

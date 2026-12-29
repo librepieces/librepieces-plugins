@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: librepieces-plugins
+
+      - uses: actions/checkout@v4
+        with:
+          repository: librepieces/librepieces
+          path: librepieces
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build the plugin SDK
+        working-directory: librepieces
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          node packages/librepieces/plugin-sdk/build.mjs
+
+      - name: Typecheck and build
+        working-directory: librepieces-plugins
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run build

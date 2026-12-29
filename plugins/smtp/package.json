@@ -1,7 +1,7 @@
 {
   "name": "@librepieces-plugins/smtp",
   "version": "0.1.0",
-  "description": "Sends LibrePieces transactional email through an SMTP server configured by the platform admin",
+  "description": "Sends LibrePieces transactional email through the SMTP server set in the AP_SMTP_* environment variables",
   "license": "MIT",
   "files": [
     "dist"
@@ -9,11 +9,9 @@
   "librepieces": {
     "id": "smtp",
     "sdk": "^0.1.0",
-    "server": "dist/server.cjs",
-    "web": "dist/web.js"
+    "server": "dist/server.cjs"
   },
   "dependencies": {
-    "lucide-react": "0.576.0",
     "nodemailer": "10.0.9"
   },
   "devDependencies": {

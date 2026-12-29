@@ -5,7 +5,7 @@ Activepieces with MIT code only. Every plugin here is written from scratch and i
 
 | Plugin | What it does |
 |---|---|
-| [`smtp`](plugins/smtp) | Sends sign-up, password reset, sign-in code and invitation emails through an SMTP server that the platform admin sets up in the app |
+| [`smtp`](plugins/smtp) | Sends sign-up, password reset, sign-in code and invitation emails through the SMTP server in the `AP_SMTP_*` environment variables, as upstream does |
 
 ## How a plugin is built
 
@@ -23,6 +23,20 @@ The server half gets SQL on the LibrePieces database (its own tables and migrati
 encrypted with the server key, routes under `/api/v1/plugins/<id>`, the mailer and lifecycle events. The web
 half adds pages under `/plugins/<id>/...`, sidebar items, and translations, and builds its screens with the
 UI kit the host passes in.
+
+A plugin replaces what the removed Enterprise code did, the way it did it: the SMTP plugin reads the same
+`AP_SMTP_*` variables upstream documents and has no screen. A web part is for features upstream does not have.
+
+## SMTP
+
+| Variable | Description |
+|---|---|
+| `AP_SMTP_HOST`, `AP_SMTP_PORT`, `AP_SMTP_USERNAME`, `AP_SMTP_PASSWORD` | Required; without all four no email is sent |
+| `AP_SMTP_SENDER_EMAIL` | Sender address (defaults to the username) |
+| `AP_SMTP_SENDER_NAME` | Sender name |
+| `AP_SMTP_TLS_REJECT_UNAUTHORIZED` | `false` accepts a self-signed certificate |
+
+Port 465 uses TLS from the start; other ports upgrade with STARTTLS when the server offers it.
 
 ## Development
 

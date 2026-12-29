@@ -20,9 +20,6 @@ export const templates = {
                 return textMail({ subject: 'Your platform will be deleted', hello, lines: [`Your platform was scheduled for deletion. Its data will be removed permanently on ${message.purgeDate}.`] })
         }
     },
-    test(): RenderedMail {
-        return textMail({ subject: 'SMTP test', hello: 'Hello,', lines: ['This is a test email. Your SMTP settings work.'] })
-    },
 }
 
 function linkMail({ subject, hello, intro, action, link }: { subject: string, hello: string, intro: string, action: string, link: string }): RenderedMail {

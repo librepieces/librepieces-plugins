@@ -91,7 +91,7 @@ async function sendFirstAlert({ ctx, event, day }: { ctx: ServerContext, event: 
             projectName: project.displayName,
             flowName,
             stepName: event.failedStep.displayName.length > 0 ? event.failedStep.displayName : event.failedStep.name,
-            errorMessage: event.failedStep.message,
+            errorMessage: readableError({ message: event.failedStep.message }),
             runLink,
         }),
     })))
@@ -100,6 +100,31 @@ async function sendFirstAlert({ ctx, event, day }: { ctx: ServerContext, event: 
         sql: `UPDATE "${DAILY_TABLE}" SET "firstSentAt" = now() WHERE "projectId" = $1 AND "flowId" = $2 AND "day" = $3`,
         params: [event.projectId, event.flowId, day],
     })
+}
+
+function readableError({ message }: { message: string | null }): string | null {
+    if (message === null) {
+        return null
+    }
+    const parsed = parseJson({ text: message })
+    if (rows.isRecord(parsed) && typeof parsed.message === 'string') {
+        return parsed.message.slice(0, MAX_ERROR_LENGTH)
+    }
+    if (!message.startsWith(SERIALIZED_ERROR_PREFIX)) {
+        return message.slice(0, MAX_ERROR_LENGTH)
+    }
+    const quoted = SERIALIZED_MESSAGE.exec(message)?.[1]
+    const unquoted = quoted === undefined ? null : parseJson({ text: `"${quoted}"` })
+    return typeof unquoted === 'string' ? unquoted.slice(0, MAX_ERROR_LENGTH) : UNREADABLE_ERROR
+}
+
+function parseJson({ text }: { text: string }): unknown {
+    try {
+        return JSON.parse(text)
+    }
+    catch {
+        return null
+    }
 }
 
 async function sendProjectDigest({ ctx, group }: { ctx: ServerContext, group: DigestGroup }): Promise<void> {
@@ -243,6 +268,10 @@ function utcDay({ value }: { value: string }): string {
 
 const DAILY_TABLE = 'librepieces_alerts_daily'
 const RETENTION_DAYS = 7
+const MAX_ERROR_LENGTH = 1000
+const SERIALIZED_ERROR_PREFIX = '{"__apErrorVersion"'
+const SERIALIZED_MESSAGE = /"message":"((?:[^"\\]|\\.)*)"/
+const UNREADABLE_ERROR = 'The step failed. Open the run to see the error.'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export const failureAlerts = { migrations, onRunFailed, sendDigests }

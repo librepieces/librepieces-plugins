@@ -58,3 +58,4 @@ export type ProviderId = ProviderConfig['providerId']
 export type HashicorpConfig = z.infer<typeof HashicorpConfigSchema>
 export type AwsConfig = z.infer<typeof AwsConfigSchema>
 export type CyberarkConfig = z.infer<typeof CyberarkConfigSchema>
+export type OnePasswordConfig = z.infer<typeof OnePasswordConfigSchema>

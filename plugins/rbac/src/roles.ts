@@ -1,4 +1,4 @@
-import type { PluginRoute, ServerContext } from '@librepieces/plugin-sdk/server'
+import type { PluginRequest, PluginRoute, ProjectRoleRecord, ServerContext } from '@librepieces/plugin-sdk/server'
 import { input } from './input'
 import { memberRoutes } from './members'
 import { store } from './store'
@@ -63,7 +63,7 @@ function routes({ ctx }: { ctx: ServerContext }): PluginRoute[] {
                 const { platformId } = memberRoutes.principalOf({ principal: request.principal })
                 const body = input.body({ request })
                 const name = input.roleName({ value: body.name, field: 'name' })
-                const permissions = input.optionalStrings({ value: body.permissions, field: 'permissions' })
+                const permissions = input.permissions({ value: body.permissions, field: 'permissions', known: ctx.access.listPermissions() })
                 if (permissions === undefined) {
                     throw input.invalid({ message: 'permissions is required' })
                 }
@@ -80,6 +80,7 @@ function routes({ ctx }: { ctx: ServerContext }): PluginRoute[] {
                 if (created === null) {
                     throw duplicateName({ name })
                 }
+                emitRoleEvent({ ctx, request, action: 'project.role.created', role: created })
                 return { status: 201, body: created }
             },
         },
@@ -94,7 +95,7 @@ function routes({ ctx }: { ctx: ServerContext }): PluginRoute[] {
                 const id = input.param({ request, key: 'id' })
                 const body = input.body({ request })
                 const name = body.name === undefined || body.name === null ? null : input.roleName({ value: body.name, field: 'name' })
-                const permissions = input.optionalStrings({ value: body.permissions, field: 'permissions' }) ?? null
+                const permissions = input.permissions({ value: body.permissions, field: 'permissions', known: ctx.access.listPermissions() }) ?? null
                 const role = await roles.findVisible({ platformId, id })
                 if (role === null) {
                     throw input.notFound({ entityType: 'project_role', entityId: id })
@@ -114,6 +115,7 @@ function routes({ ctx }: { ctx: ServerContext }): PluginRoute[] {
                 if (updated === null) {
                     throw input.notFound({ entityType: 'project_role', entityId: id })
                 }
+                emitRoleEvent({ ctx, request, action: 'project.role.updated', role: updated })
                 return { body: updated }
             },
         },
@@ -134,10 +136,16 @@ function routes({ ctx }: { ctx: ServerContext }): PluginRoute[] {
                     throw input.invalid({ message: 'Built-in roles cannot be deleted' })
                 }
                 await roles.delete({ id: role.id, platformId })
+                emitRoleEvent({ ctx, request, action: 'project.role.deleted', role })
                 return { status: 204 }
             },
         },
     ]
+}
+
+function emitRoleEvent({ ctx, request, action, role }: { ctx: ServerContext, request: PluginRequest, action: string, role: ProjectRoleRecord }): void {
+    const projectRole = { id: role.id, created: role.created, updated: role.updated, name: role.name, permissions: role.permissions, platformId: role.platformId }
+    ctx.events.emitApplicationEvent({ action, data: { projectRole }, actor: { request } })
 }
 
 function duplicateName({ name }: { name: string }): Error {

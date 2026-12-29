@@ -139,10 +139,10 @@ function parseLimit({ value }: { value: string | undefined }): number {
         return DEFAULT_LIMIT
     }
     const limit = Number(value)
-    if (!Number.isInteger(limit) || limit < 1) {
-        throw invalid({ message: 'limit must be a positive whole number' })
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+        throw invalid({ message: `limit must be a whole number between 1 and ${MAX_LIMIT}` })
     }
-    return Math.min(limit, MAX_LIMIT)
+    return limit
 }
 
 function parseDate({ name, value }: { name: string, value: string | undefined }): string | null {
@@ -178,7 +178,7 @@ function invalid({ message }: { message: string }): Error {
 export const auditEventList = { list }
 
 const DEFAULT_LIMIT = 10
-const MAX_LIMIT = 1000
+const MAX_LIMIT = 100
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}(:\d{2})?|Z)?$/
 const ISO_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
 

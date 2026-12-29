@@ -1,11 +1,12 @@
 import { pluginError, PluginRoute, ServerContext } from '@librepieces/plugin-sdk/server'
 import { z } from 'zod'
+import { FlowApprovals } from './approvals'
 import { common, IsoDate, ScopedPrincipal } from './common'
 import { projectDiff } from './diff'
 import { GitSync } from './git-sync'
 import { CreateReleaseBody, DiffBody, schemas, StoredState } from './schemas'
 
-export function projectReleases({ ctx, gitSync }: { ctx: ServerContext, gitSync: GitSync }): PluginRoute[] {
+export function projectReleases({ ctx, gitSync, approvals }: { ctx: ServerContext, gitSync: GitSync, approvals: FlowApprovals }): PluginRoute[] {
     const findRelease = async ({ id, projectId }: { id: string, projectId: string }): Promise<ReleaseRecord> => {
         const rows = await ctx.database.query({ sql: `${SELECT_RELEASES} WHERE r."id" = $1 AND r."projectId" = $2`, params: [id, projectId] })
         if (rows.length === 0) {
@@ -51,6 +52,7 @@ export function projectReleases({ ctx, gitSync }: { ctx: ServerContext, gitSync:
     const create = async ({ body, principal }: { body: CreateReleaseBody, principal: ScopedPrincipal }): Promise<ReleaseRecord & { errors: { externalId: string, message: string }[] }> => {
         const diff = await computeDiff({ request: body, principal })
         const operations = projectDiff.operationsFor({ diff, selectedFlowsIds: body.selectedFlowsIds })
+        await approvals.assertCanDeleteFlows({ principal, operations })
         const { errors } = await ctx.projects.applyOperations({ projectId: principal.projectId, userId: principal.userId, operations })
         if (errors.length > 0) {
             ctx.log.warn('Release applied with errors', { projectId: principal.projectId, errors })
@@ -135,7 +137,24 @@ export function projectReleases({ ctx, gitSync }: { ctx: ServerContext, gitSync:
                 const principal = common.principalOf({ request })
                 const body = common.parse({ schema: schemas.CreateReleaseBody, value: request.body })
                 common.assertSameProject({ principal, projectId: body.projectId })
-                const release = await common.serialize({ key: `release:${principal.projectId}`, fn: async () => create({ body, principal }) })
+                const outcome = await ctx.projects.tryExclusive({ projectId: principal.projectId, name: 'release', fn: async () => create({ body, principal }) })
+                if (!outcome.acquired) {
+                    throw pluginError({ status: 409, code: 'RELEASE_IN_PROGRESS', params: { message: 'Another release is being applied to this project', projectId: principal.projectId } })
+                }
+                const release = outcome.value
+                ctx.events.emitApplicationEvent({
+                    action: 'project.release.created',
+                    data: {
+                        release: {
+                            name: release.name,
+                            description: release.description,
+                            type: release.type,
+                            projectId: release.projectId,
+                            ...(release.importedByUser === undefined ? {} : { importedByUser: release.importedByUser }),
+                        },
+                    },
+                    actor: { request },
+                })
                 return { status: 201, body: release }
             },
         },

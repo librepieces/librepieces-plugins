@@ -15,9 +15,9 @@ async function record({ database, event }: { database: PluginDatabase, event: Ap
             event.platformId,
             event.projectId,
             stripNul({ value: event.action }),
-            nullableText({ value: event.userEmail }),
+            nullableText({ value: actorEmail({ event }) }),
             nullableText({ value: projectDisplayName }),
-            JSON.stringify(sanitize({ value: event.data })),
+            JSON.stringify(sanitize({ value: withProject({ data: event.data, projectDisplayName }) })),
             nullableText({ value: event.ip }),
             event.userId,
         ],
@@ -36,9 +36,19 @@ async function lookupProjectName({ database, platformId, projectId }: { database
     return typeof name === 'string' ? name : null
 }
 
+function withProject({ data, projectDisplayName }: { data: Record<string, unknown>, projectDisplayName: string | null }): Record<string, unknown> {
+    if (projectDisplayName === null || (data.project !== undefined && data.project !== null)) {
+        return data
+    }
+    return { ...data, project: { displayName: projectDisplayName } }
+}
+
 function sanitize({ value }: { value: unknown }): unknown {
     if (typeof value === 'string') {
         return stripNul({ value })
+    }
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value.toISOString()
     }
     if (Array.isArray(value)) {
         return value.map((item: unknown) => sanitize({ value: item }))
@@ -47,6 +57,17 @@ function sanitize({ value }: { value: unknown }): unknown {
         return Object.fromEntries(Object.entries(value).map(([key, entry]) => [stripNul({ value: key }), sanitize({ value: entry })]))
     }
     return value
+}
+
+function actorEmail({ event }: { event: ApplicationEventRecord }): string | null {
+    if (event.userEmail !== null || event.action !== INVITATION_ACCEPTED) {
+        return event.userEmail
+    }
+    const invitation = event.data.invitation
+    if (typeof invitation === 'object' && invitation !== null && 'email' in invitation && typeof invitation.email === 'string') {
+        return invitation.email
+    }
+    return null
 }
 
 function nullableText({ value }: { value: string | null }): string | null {
@@ -61,3 +82,4 @@ export const auditEventRecorder = { record }
 
 const SKIPPED_ACTION_PREFIX = 'official_piece.'
 const NUL = '\u0000'
+const INVITATION_ACCEPTED = 'user.invitation.accepted'

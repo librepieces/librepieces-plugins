@@ -62,7 +62,10 @@ function safeVerify({ data, key, signature }: { data: Buffer, key: KeyObject, si
 
 function assertTimeClaims({ payload, nowSeconds }: { payload: Record<string, unknown>, nowSeconds: number }): void {
     const exp = payload.exp
-    if (exp !== undefined && (typeof exp !== 'number' || exp <= nowSeconds - CLOCK_TOLERANCE_SECONDS)) {
+    if (typeof exp !== 'number' || !Number.isFinite(exp)) {
+        throw invalidToken({ reason: 'missing exp claim' })
+    }
+    if (exp <= nowSeconds - CLOCK_TOLERANCE_SECONDS) {
         throw invalidToken({ reason: 'expired' })
     }
     const nbf = payload.nbf

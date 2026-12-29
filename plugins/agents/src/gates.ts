@@ -46,6 +46,20 @@ export const gates = {
         }
     },
 
+    async rememberApproval({ cache, gate }: { cache: PluginCache, gate: StoredGate }): Promise<void> {
+        await cache.set({ key: approvedKey({ gateId: gate.gateId }), value: JSON.stringify(gate), ttlSeconds: APPROVAL_TTL_SECONDS })
+    },
+
+    async consumeApproval({ cache, gateId }: { cache: PluginCache, gateId: string }): Promise<StoredGate | null> {
+        const raw = await cache.get({ key: approvedKey({ gateId }) })
+        if (raw === null) {
+            return null
+        }
+        await cache.delete({ key: approvedKey({ gateId }) })
+        const parsed = StoredGateSchema.safeParse(safeJson({ raw }))
+        return parsed.success ? parsed.data : null
+    },
+
     async rememberConnection({ cache, conversationId, pieceName, connection }: { cache: PluginCache, conversationId: string, pieceName: string, connection: SelectedConnection }): Promise<void> {
         await cache.set({ key: connectionKey({ conversationId, pieceName }), value: JSON.stringify(connection), ttlSeconds: CONNECTION_TTL_SECONDS })
     },
@@ -84,12 +98,17 @@ function pendingKey({ conversationId }: { conversationId: string }): string {
     return `pending-gate:${conversationId}`
 }
 
+function approvedKey({ gateId }: { gateId: string }): string {
+    return `approved-gate:${gateId}`
+}
+
 function connectionKey({ conversationId, pieceName }: { conversationId: string, pieceName: string }): string {
     return `connection:${conversationId}:${pieceName}`
 }
 
 const GATE_TTL_SECONDS = 60 * 60
 const CONNECTION_TTL_SECONDS = 24 * 60 * 60
+const APPROVAL_TTL_SECONDS = 10 * 60
 const MAX_BLOCK_MS = 50_000
 const POLL_INTERVAL_MS = 1_000
 

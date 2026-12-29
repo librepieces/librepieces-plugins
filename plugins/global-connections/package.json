@@ -1,0 +1,17 @@
+{
+  "name": "@librepieces-plugins/global-connections",
+  "version": "0.1.0",
+  "description": "Global connections for LibrePieces: platform admins create app connections at platform scope and share them with chosen projects",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "global-connections",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  },
+  "dependencies": {
+    "zod": "4.3.6"
+  }
+}

@@ -1,5 +1,5 @@
 import { PluginResponse, Row, ServerContext } from '@librepieces/plugin-sdk/server'
-import { GroupRequest, PatchOperation, PatchRequest, requests } from './requests'
+import { GroupRequest, PatchOperation, PatchRequest, requests, SCIM_LIMITS } from './requests'
 import { scim, SCIM_BASE_PATH, SCIM_GROUP_SCHEMA, ScimFailure } from './scim'
 import { scimUsers } from './users'
 
@@ -76,7 +76,7 @@ export const scimGroups = {
         const request = requests.parse({ schema: PatchRequest, body })
         const group = await findOrFail({ ctx, platformId, id })
         for (const operation of request.Operations) {
-            await applyChanges({ ctx, platformId, group, changes: changesOf({ operation }) })
+            await applyChanges({ ctx, platformId, group, changes: boundedChanges({ changes: changesOf({ operation }) }) })
         }
         return scim.noContent()
     },
@@ -151,6 +151,14 @@ async function assertUsersInPlatform({ ctx, platformId, userIds }: { ctx: Server
             throw scim.invalidValue({ detail: `Member ${userId} is not a user of this platform` })
         }
     }
+}
+
+function boundedChanges({ changes }: { changes: GroupChanges }): GroupChanges {
+    const tooLong = [changes.displayName, changes.externalId].some((value) => typeof value === 'string' && value.length > SCIM_LIMITS.textLength)
+    if (tooLong) {
+        throw scim.invalidValue({ detail: `displayName and externalId must be at most ${SCIM_LIMITS.textLength} characters` })
+    }
+    return changes
 }
 
 function changesOf({ operation }: { operation: PatchOperation }): GroupChanges {

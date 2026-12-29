@@ -1,6 +1,7 @@
 import { AgentToolCallInput, ServerContext } from '@librepieces/plugin-sdk/server'
 import { z } from 'zod'
 import { agentTools } from './agent-tools'
+import { builtinTools } from './builtin-tools'
 import { conversations } from './conversations'
 import { db } from './db'
 import { gates } from './gates'
@@ -19,19 +20,17 @@ export const tools = {
                 return storeSelectedConnection({ ctx, input })
             case '__get_selected_connection':
                 return getSelectedConnection({ ctx, input })
-            case '__get_available_connections':
-                return { result: [] }
             case '__action_read_only':
-            case '__action_requires_auth':
             case '__describe_platform_write':
                 return { result: null }
-            case '__flow_write_check':
-                return { result: { hasWrites: true, writeSteps: [] } }
             case 'ap_remember':
                 return remember({ ctx, input })
             default:
                 if (agentTools.handles({ toolName: input.toolName })) {
                     return agentTools.execute({ ctx, input })
+                }
+                if (builtinTools.handles({ toolName: input.toolName })) {
+                    return builtinTools.execute({ ctx, input })
                 }
                 return { result: { success: false, error: `❌ ${input.toolName} is not available on this server. Tell the user it cannot be done from the chat here.` } }
         }
@@ -94,7 +93,11 @@ async function approvalWait({ ctx, input }: { ctx: ServerContext, input: AgentTo
     if (gate !== null && gate.userId !== input.userId) {
         return { result: 'pending' }
     }
-    return { result: await gates.waitForDecision({ cache: ctx.cache, gateId: parsed.data.gateId, timeoutMs: parsed.data.timeoutMs ?? DEFAULT_WAIT_MS }) }
+    const decision = await gates.waitForDecision({ cache: ctx.cache, gateId: parsed.data.gateId, timeoutMs: parsed.data.timeoutMs ?? DEFAULT_WAIT_MS })
+    if (decision !== 'pending' && decision.approved && gate !== null) {
+        await gates.rememberApproval({ cache: ctx.cache, gate })
+    }
+    return { result: decision }
 }
 
 async function storeSelectedConnection({ ctx, input }: { ctx: ServerContext, input: AgentToolCallInput }): Promise<{ result: unknown }> {

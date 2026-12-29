@@ -50,6 +50,17 @@
       "name": "@librepieces-plugins/event-streaming",
       "version": "0.1.0",
     },
+    "plugins/global-connections": {
+      "name": "@librepieces-plugins/global-connections",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "4.3.6",
+      },
+    },
+    "plugins/local-authn": {
+      "name": "@librepieces-plugins/local-authn",
+      "version": "0.1.0",
+    },
     "plugins/piece-sets": {
       "name": "@librepieces-plugins/piece-sets",
       "version": "0.1.0",
@@ -70,8 +81,9 @@
     },
     "plugins/secret-managers": {
       "name": "@librepieces-plugins/secret-managers",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
+        "@1password/sdk": "0.6.0",
         "@aws-sdk/client-secrets-manager": "3.997.0",
         "zod": "4.3.6",
       },
@@ -103,8 +115,20 @@
       "name": "@librepieces-plugins/templates",
       "version": "0.1.0",
     },
+    "plugins/usage": {
+      "name": "@librepieces-plugins/usage",
+      "version": "0.1.0",
+    },
+    "plugins/workers": {
+      "name": "@librepieces-plugins/workers",
+      "version": "0.1.0",
+    },
   },
   "packages": {
+    "@1password/sdk": ["@1password/sdk@0.6.0", "", { "dependencies": { "@1password/sdk-core": "0.6.0" } }, "sha512-DepkV5h/qW0WtZIDrLJkBvbHnu+Fow80k0Ap3OJil+8C72EF7nRtHDmTgv8+HtQgohUf81k7D6MTw7mx9bR8qA=="],
+
+    "@1password/sdk-core": ["@1password/sdk-core@0.6.0", "", {}, "sha512-2I+0iM+J3vbYeFMWnErO6nNImDt5lf+4vzpSIzmvYNb6zMgW+PcKUoUgqy5aDkM905aHgDKEp0DWG3kSBnGJ6g=="],
+
     "@aws-crypto/sha256-browser": ["@aws-crypto/sha256-browser@5.2.0", "", { "dependencies": { "@aws-crypto/sha256-js": "^5.2.0", "@aws-crypto/supports-web-crypto": "^5.2.0", "@aws-crypto/util": "^5.2.0", "@aws-sdk/types": "^3.222.0", "@aws-sdk/util-locate-window": "^3.0.0", "@smithy/util-utf8": "^2.0.0", "tslib": "^2.6.2" } }, "sha512-AXfN/lGotSQwu6HNcEsIASo7kWXZ5HYWvfOmSNKDsEqC4OashTp8alTmaz+F7TC2L083SFv5RdB+qU3Vs1kZqw=="],
 
     "@aws-crypto/sha256-js": ["@aws-crypto/sha256-js@5.2.0", "", { "dependencies": { "@aws-crypto/util": "^5.2.0", "@aws-sdk/types": "^3.222.0", "tslib": "^2.6.2" } }, "sha512-FFQQyu7edu4ufvIZ+OadFpHHOt+eSTBaYaki44c+akjg7qZg9oOQeLlk77F6tSYqjDAFClrHJk9tMf0HdVyOvA=="],
@@ -231,6 +255,10 @@
 
     "@librepieces-plugins/event-streaming": ["@librepieces-plugins/event-streaming@workspace:plugins/event-streaming"],
 
+    "@librepieces-plugins/global-connections": ["@librepieces-plugins/global-connections@workspace:plugins/global-connections"],
+
+    "@librepieces-plugins/local-authn": ["@librepieces-plugins/local-authn@workspace:plugins/local-authn"],
+
     "@librepieces-plugins/piece-sets": ["@librepieces-plugins/piece-sets@workspace:plugins/piece-sets"],
 
     "@librepieces-plugins/rbac": ["@librepieces-plugins/rbac@workspace:plugins/rbac"],
@@ -246,6 +274,10 @@
     "@librepieces-plugins/team-projects": ["@librepieces-plugins/team-projects@workspace:plugins/team-projects"],
 
     "@librepieces-plugins/templates": ["@librepieces-plugins/templates@workspace:plugins/templates"],
+
+    "@librepieces-plugins/usage": ["@librepieces-plugins/usage@workspace:plugins/usage"],
+
+    "@librepieces-plugins/workers": ["@librepieces-plugins/workers@workspace:plugins/workers"],
 
     "@librepieces/plugin-sdk": ["@librepieces/plugin-sdk@file:../librepieces/packages/librepieces/plugin-sdk", { "peerDependencies": { "@types/react": ">=18" }, "optionalPeers": ["@types/react"] }],
 

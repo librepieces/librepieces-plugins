@@ -2,6 +2,7 @@ import { AgentHandlers, AgentMessageFile, AgentProject, AgentRunConfig, AgentRun
 import { agentStore } from './agent-store'
 import { conversations } from './conversations'
 import { db } from './db'
+import { agentEmail } from './email'
 import { http } from './http'
 import { memory } from './memory'
 import { prompt, PromptPageContext, PromptUser } from './prompt'
@@ -160,7 +161,7 @@ async function runConfig({ ctx, input }: { ctx: ServerContext, input: AgentRunCo
         previousUiMessages: transcript.previousUiMessages,
         projects: pinned ? projects.filter((project) => project.id === projectId) : projects,
         guides: {},
-        emailEnabled: false,
+        emailEnabled: input.dryRun !== true && agentEmail.enabled({ ctx }),
         agentsAvailable: true,
         userEmail: user.email,
     }

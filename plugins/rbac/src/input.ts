@@ -50,6 +50,15 @@ function optionalStrings({ value, field }: { value: unknown, field: string }): s
     return [...new Set(value)]
 }
 
+function permissions({ value, field, known }: { value: unknown, field: string, known: string[] }): string[] | undefined {
+    const list = optionalStrings({ value, field })
+    const unrecognized = list?.filter((permission) => !known.includes(permission)) ?? []
+    if (unrecognized.length > 0) {
+        throw invalid({ message: `${field} contains unknown permissions: ${unrecognized.join(', ')}` })
+    }
+    return list
+}
+
 function roleName({ value, field }: { value: unknown, field: string }): string {
     const name = requiredString({ value, field }).trim()
     if (!SAFE_NAME.test(name) || name.length > MAX_NAME_LENGTH) {
@@ -87,7 +96,7 @@ function notFound({ entityType, entityId }: { entityType: string, entityId: stri
     return pluginError({ status: 404, code: 'ENTITY_NOT_FOUND', params: { entityType, entityId }, message: `${entityType} ${entityId} not found` })
 }
 
-export const input = { body, queryString, param, optionalString, requiredString, optionalStrings, roleName, page, seekPage, invalid, notFound }
+export const input = { body, queryString, param, optionalString, requiredString, optionalStrings, permissions, roleName, page, seekPage, invalid, notFound }
 
 const SAFE_NAME = /^[^./]+$/
 const MAX_NAME_LENGTH = 100

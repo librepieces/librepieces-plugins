@@ -1,6 +1,7 @@
 import { AgentHandlers, Row, ServerContext } from '@librepieces/plugin-sdk/server'
 import { z } from 'zod'
 import { agentJobs } from './agent-jobs'
+import { agentAudit } from './audit'
 import { conversations } from './conversations'
 import { db } from './db'
 import { http } from './http'
@@ -39,11 +40,14 @@ export const flowStepHandlers = {
                     ...(connectionExternalId === undefined ? {} : { connectionExternalId }),
                     model: { modelId: input.modelId, ...(input.providerConfigId === undefined ? {} : { providerConfigId: input.providerConfigId }) },
                 })
+                await agentAudit.pieceActionExecuted({ ctx, conversation: row, pieceName: piece.pieceName, actionName: piece.actionName, connectionExternalId, result: outcome.result })
                 return { ...outcome, ...(connectionExternalId === undefined ? {} : { connectionLabel: connectionExternalId }) }
             },
             executeFlowTool: async (input) => {
                 const row = await conversationOrThrow({ ctx, conversationId: input.conversationId })
-                return { result: await ctx.agents.runFlowTool({ projectId: projectOf({ row }), flowId: input.flowId, toolInput: input.toolInput }) }
+                const result = await ctx.agents.runFlowTool({ projectId: projectOf({ row }), flowId: input.flowId, toolInput: input.toolInput })
+                await agentAudit.flowExecuted({ ctx, conversation: row, flowId: input.flowId, result })
+                return { result }
             },
             executeKnowledgeBaseTool: async (input) => {
                 const row = await conversationOrThrow({ ctx, conversationId: input.conversationId })

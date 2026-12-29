@@ -47,7 +47,13 @@ export const signingKeys = {
                     throw pluginError({ status: 500, code: 'SIGNING_KEY_NOT_SAVED' })
                 }
                 ctx.log.info('Signing key created', { platformId, signingKeyId: String(row.id) })
-                return { status: 201, body: { ...toSigningKey({ row }), privateKey: pair.privateKey } }
+                const signingKey = toSigningKey({ row })
+                ctx.events.emitApplicationEvent({
+                    action: 'signing.key.created',
+                    data: { signingKey: { id: signingKey.id, created: signingKey.created, updated: signingKey.updated, displayName: signingKey.displayName } },
+                    actor: { request },
+                })
+                return { status: 201, body: { ...signingKey, privateKey: pair.privateKey } }
             },
         })
         ctx.http.route({

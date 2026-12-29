@@ -120,6 +120,9 @@ function parseCreateBody({ body }: { body: unknown }): CreateAlertBody {
     if (typeof receiver !== 'string' || receiver.trim().length === 0 || receiver.length > MAX_RECEIVER_LENGTH) {
         throw validationError({ message: 'receiver is required' })
     }
+    if (!EMAIL_PATTERN.test(receiver.trim())) {
+        throw validationError({ message: 'receiver must be an email address' })
+    }
     return { projectId, receiver: receiver.trim() }
 }
 
@@ -190,6 +193,7 @@ const EMAIL_CHANNEL = 'EMAIL'
 const DEFAULT_LIMIT = 10
 const MAX_LIMIT = 100
 const MAX_RECEIVER_LENGTH = 320
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const ALERT_COLUMN_NAMES = ['id', 'created', 'updated', 'projectId', 'channel', 'receiver']
 const ALERT_COLUMNS = ALERT_COLUMN_NAMES.map((name) => `"${name}"`).join(', ')
 

@@ -2,6 +2,7 @@ import { AgentRunJob, PluginRequest, Row, ServerContext } from '@librepieces/plu
 import { agentJobs } from './agent-jobs'
 import { AgentConfig, CreateAgentRequest, CreateAgentRunRequest, GetAgentQuery, ListAgentRunsQuery, ListAgentsQuery, ProjectQuery, UpdateAgentRequest } from './agent-schemas'
 import { agentStore, AgentUser } from './agent-store'
+import { agentAudit } from './audit'
 import { conversations } from './conversations'
 import { db } from './db'
 import { http } from './http'
@@ -19,6 +20,9 @@ export const agentRoutes = {
                 const limit = query.limit ?? DEFAULT_PAGE_SIZE
                 const offset = decodeOffset({ cursor: query.cursor })
                 const projectIds = await readableProjectIds({ ctx, user, projectId: query.projectId })
+                if (query.projectId !== undefined && projectIds.length === 0) {
+                    throw http.forbidden({ message: 'You cannot open that project' })
+                }
                 const connections = query.connectionExternalIds === undefined ? null : [query.connectionExternalIds].flat()
                 const rows = projectIds.length === 0 ? [] : await ctx.database.query({
                     sql: `SELECT a.*, p."displayName" AS "projectDisplayName", p."type" AS "projectType"
@@ -55,6 +59,7 @@ export const agentRoutes = {
                 const body = http.body({ schema: CreateAgentRequest, request })
                 await agentStore.assertPermission({ ctx, user, projectId: body.projectId, permission: 'WRITE_AGENT' })
                 const row = await insertAgent({ ctx, user, projectId: body.projectId, fields: body })
+                agentAudit.agentChanged({ ctx, action: 'agent.created', row, actor: { request } })
                 return { status: 201, body: agentStore.toApi({ row }) }
             },
         })
@@ -149,6 +154,10 @@ export const agentRoutes = {
                 const current = await agentStore.readable({ ctx, user, id })
                 await agentStore.assertPermission({ ctx, user, projectId: db.str(current, 'projectId'), permission: 'WRITE_AGENT' })
                 const row = await updateAgent({ ctx, id, platformId: user.platformId, changes: body })
+                agentAudit.agentChanged({ ctx, action: 'agent.updated', row, actor: { request } })
+                if (body.goLive !== false) {
+                    agentAudit.agentChanged({ ctx, action: 'agent.published', row, actor: { request } })
+                }
                 return { body: agentStore.toApi({ row }) }
             },
         })
@@ -171,6 +180,7 @@ export const agentRoutes = {
                 const conversationIds = await ctx.database.query({ sql: 'SELECT "id" FROM "agent_conversation" WHERE "agentId" = $1', params: [id] })
                 await ctx.database.query({ sql: 'DELETE FROM "agent" WHERE "id" = $1 AND "projectId" = $2', params: [id, projectId] })
                 await Promise.all(conversationIds.map(async (conversation) => ctx.agents.deleteConversationFiles({ platformId: user.platformId, conversationId: db.str(conversation, 'id') })))
+                agentAudit.agentChanged({ ctx, action: 'agent.deleted', row, actor: { request } })
                 return { status: 204 }
             },
         })
@@ -184,6 +194,9 @@ export const agentRoutes = {
                 const user = http.user(request)
                 const query = http.query({ schema: ProjectQuery, request })
                 const row = await agentStore.readable({ ctx, user, id: http.param({ request, name: 'id' }) })
+                if (db.str(row, 'projectId') !== query.projectId) {
+                    await agentStore.assertPermission({ ctx, user, projectId: query.projectId, permission: 'READ_AGENT' })
+                }
                 return { body: await movePreview({ ctx, user, row, targetProjectId: query.projectId }) }
             },
         })
@@ -243,7 +256,7 @@ async function updateAgent({ ctx, id, platformId, changes }: { ctx: ServerContex
             throw http.notFound({ entityType: 'agent', id })
         }
         const draft = changes.draft ?? agentStore.config({ row: current, key: 'draft' })
-        if (changes.goLive === true && (draft === null || draft.instructions.trim().length === 0)) {
+        if (changes.goLive !== false && (draft === null || draft.instructions.trim().length === 0)) {
             throw http.invalid({ message: 'Write the agent\'s instructions before it goes live' })
         }
         await tx.query({
@@ -269,7 +282,7 @@ async function updateAgent({ ctx, id, platformId, changes }: { ctx: ServerContex
                 changes.sharedWithUserIds ?? null,
                 changes.folderId !== undefined, changes.folderId ?? null,
                 changes.draft === undefined ? null : db.json(changes.draft),
-                changes.goLive === true,
+                changes.goLive !== false,
             ],
         })
         const row = await agentStore.findOnPlatform({ tx, id, platformId, lock: false })

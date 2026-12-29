@@ -1,4 +1,4 @@
-import { pluginError, PluginRoute, PublishApprovalGate, ServerContext } from '@librepieces/plugin-sdk/server'
+import { pluginError, PluginRoute, ProjectContentOperation, PublishApprovalGate, ServerContext } from '@librepieces/plugin-sdk/server'
 import { z } from 'zod'
 import { common, IsoDate, ScopedPrincipal } from './common'
 
@@ -32,29 +32,52 @@ export function flowApprovals({ ctx }: { ctx: ServerContext }): FlowApprovals {
         }
     }
 
+    const requiresApproval = async ({ platformId, projectId, userId }: { platformId: string, projectId: string, userId: string | null }): Promise<boolean> => {
+        const rows = await ctx.database.query({ sql: 'SELECT "sensitive" FROM "project" WHERE "id" = $1 AND "platformId" = $2', params: [projectId, platformId] })
+        const sensitive = rows[0]?.sensitive === true
+        if (!sensitive) {
+            return false
+        }
+        if (userId === null) {
+            return true
+        }
+        const approver = await hasPermission({ principal: { kind: 'user', id: userId, userId, platformId, projectId }, permission: APPROVER_PERMISSION })
+        return !approver
+    }
+
+    const assertCanDeleteFlows = async ({ principal, operations }: { principal: ScopedPrincipal, operations: ProjectContentOperation[] }): Promise<void> => {
+        const deletedFlows = operations.flatMap((operation) => (operation.kind === 'flow' && operation.op === 'delete' ? [operation.externalId] : []))
+        if (deletedFlows.length === 0) {
+            return
+        }
+        if (await requiresApproval({ platformId: principal.platformId, projectId: principal.projectId, userId: principal.userId })) {
+            throw pluginError({
+                status: 403,
+                code: 'PERMISSION_DENIED',
+                params: {
+                    message: 'This project requires approval for flow changes. Deleting flows needs a user who can approve flows; deselect the deleted flows or ask an approver to apply this release',
+                    projectId: principal.projectId,
+                    flowExternalIds: deletedFlows,
+                },
+            })
+        }
+    }
+
     const gate: PublishApprovalGate = {
-        needsApproval: async ({ platformId, projectId, userId }) => {
-            const rows = await ctx.database.query({ sql: 'SELECT "sensitive" FROM "project" WHERE "id" = $1 AND "platformId" = $2', params: [projectId, platformId] })
-            const sensitive = rows[0]?.sensitive === true
-            if (!sensitive) {
-                return false
-            }
-            if (userId === null) {
-                return true
-            }
-            const approver = await hasPermission({ principal: { kind: 'user', id: userId, userId, platformId, projectId }, permission: APPROVER_PERMISSION })
-            return !approver
-        },
+        needsApproval: async ({ platformId, projectId, userId }) => requiresApproval({ platformId, projectId, userId }),
         submit: async ({ platformId, projectId, flowId, flowVersionId, userId, requestedStatus }) => {
+            const approvalRequestId = ctx.ids.newId()
             await ctx.database.transaction(async (tx) => {
                 await tx.query({ sql: 'DELETE FROM "flow_approval_request" WHERE "flowId" = $1 AND "projectId" = $2 AND "state" = \'PENDING\'', params: [flowId, projectId] })
                 await tx.query({
                     sql: `INSERT INTO "flow_approval_request" ("id", "created", "updated", "flowVersionId", "flowId", "projectId", "platformId", "submitterId", "submittedAt", "state", "requestedStatus")
                           VALUES ($1, now(), now(), $2, $3, $4, $5, $6, now(), 'PENDING', $7)`,
-                    params: [ctx.ids.newId(), flowVersionId, flowId, projectId, platformId, userId, requestedStatus],
+                    params: [approvalRequestId, flowVersionId, flowId, projectId, platformId, userId, requestedStatus],
                 })
             })
             ctx.log.info('Flow publish submitted for approval', { projectId, flowId, flowVersionId })
+            const submitted = await findRequest({ id: approvalRequestId, projectId })
+            ctx.events.emitApplicationEvent({ action: 'flow.approval.requested', data: approvalEventData({ record: submitted }), actor: { platformId, projectId, userId } })
         },
     }
 
@@ -110,6 +133,7 @@ export function flowApprovals({ ctx }: { ctx: ServerContext }): FlowApprovals {
                     throw published
                 }
                 ctx.log.info('Flow approval granted', { projectId: principal.projectId, flowId: pending.flowId, requestId: id })
+                ctx.events.emitApplicationEvent({ action: 'flow.approval.granted', data: approvalEventData({ record: pending }), actor: { request } })
                 return { body: await findRequest({ id, projectId: principal.projectId }) }
             },
         },
@@ -126,6 +150,7 @@ export function flowApprovals({ ctx }: { ctx: ServerContext }): FlowApprovals {
                 await claimPending({ id, projectId: principal.projectId, state: 'REJECTED', approverId: principal.userId, reason: body.reason ?? null })
                 await ctx.projects.unlockVersion({ projectId: principal.projectId, flowId: pending.flowId, flowVersionId: pending.flowVersionId })
                 ctx.log.info('Flow approval rejected', { projectId: principal.projectId, flowId: pending.flowId, requestId: id })
+                ctx.events.emitApplicationEvent({ action: 'flow.approval.rejected', data: { ...approvalEventData({ record: pending }), rejectionReason: body.reason ?? null }, actor: { request } })
                 return { body: await findRequest({ id, projectId: principal.projectId }) }
             },
         },
@@ -151,12 +176,22 @@ export function flowApprovals({ ctx }: { ctx: ServerContext }): FlowApprovals {
                 }
                 await ctx.projects.unlockVersion({ projectId: principal.projectId, flowId: pending.flowId, flowVersionId: pending.flowVersionId })
                 ctx.log.info('Flow approval withdrawn', { projectId: principal.projectId, flowId: pending.flowId, requestId: id })
+                ctx.events.emitApplicationEvent({ action: 'flow.approval.withdrawn', data: approvalEventData({ record: pending }), actor: { request } })
                 return { status: 200 }
             },
         },
     ]
 
-    return { gate, routes }
+    return { gate, routes, assertCanDeleteFlows }
+}
+
+function approvalEventData({ record }: { record: ApprovalRecord }): Record<string, unknown> {
+    return {
+        approvalRequestId: record.id,
+        flowId: record.flowId,
+        flowVersionId: record.flowVersionId,
+        ...(record.flowVersion === undefined ? {} : { flowDisplayName: record.flowVersion.displayName }),
+    }
 }
 
 function notPending({ id }: { id: string }): Error {
@@ -251,4 +286,5 @@ type ApprovalRecord = Omit<RequestRow, 'versionId' | 'versionDisplayName' | 'ver
 export type FlowApprovals = {
     gate: PublishApprovalGate
     routes: PluginRoute[]
+    assertCanDeleteFlows(params: { principal: ScopedPrincipal, operations: ProjectContentOperation[] }): Promise<void>
 }

@@ -1,9 +1,9 @@
 import { PluginOutbound } from '@librepieces/plugin-sdk/server'
-import { errors } from '../errors'
 import { ProviderConfig } from '../schema'
 import { awsProvider } from './aws'
 import { cyberarkProvider } from './cyberark'
 import { hashicorpProvider } from './hashicorp'
+import { onePasswordProvider } from './onepassword'
 
 async function check({ outbound, provider }: { outbound: PluginOutbound, provider: ProviderConfig }): Promise<void> {
     switch (provider.providerId) {
@@ -14,7 +14,7 @@ async function check({ outbound, provider }: { outbound: PluginOutbound, provide
         case 'cyberark-conjur':
             return cyberarkProvider.check({ outbound, config: provider.config })
         case 'onepassword':
-            throw onePasswordUnsupported()
+            return onePasswordProvider.live.check({ config: provider.config })
     }
 }
 
@@ -27,15 +27,8 @@ async function fetchSecret({ outbound, provider, params }: { outbound: PluginOut
         case 'cyberark-conjur':
             return cyberarkProvider.fetchSecret({ outbound, config: provider.config, params })
         case 'onepassword':
-            throw onePasswordUnsupported()
+            return onePasswordProvider.live.fetchSecret({ config: provider.config, params })
     }
-}
-
-function onePasswordUnsupported(): Error {
-    return errors.connectionFailed({
-        provider: 'onepassword',
-        message: '1Password is not supported by this server yet. Use HashiCorp Vault, AWS Secrets Manager or CyberArk Conjur',
-    })
 }
 
 export const secretProviders = { check, fetchSecret }

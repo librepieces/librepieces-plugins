@@ -32,6 +32,18 @@ A release makes the current project match a source: the Git branch (`GIT`), anot
 - `selectedFlowsIds` filters the flow changes; table, folder and connection changes always apply.
 - After applying, the project's state is stored as a `PROJECT_RELEASE` file and recorded in `project_release`; a rollback restores that state.
 
+## Project replace
+
+`POST /v1/projects/:id/replace` serves the CLI's `ap project replace`: the body is the CLI's `ProjectReplaceRequest` (`schemaVersion: 1`, `sourceActivepiecesVersion`, `flows`, `tables`, `folders`, `connections`, `requiredPieces`). It needs `WRITE_PROJECT_RELEASE` on the project, from a user or a platform API key of the project's platform.
+
+1. A per-project fail-fast lock: while another replace runs on the project the answer is `409 REPLACE_IN_PROGRESS`.
+2. Preflight, no writes: `422 { errors }` with `AP_VERSION_MISMATCH` (destination has another major version or is older than the source), `PIECE_VERSION_MISMATCH` (a required piece version is neither available nor an installable exact, `~` or `^` version) and `CONNECTION_PIECE_MISMATCH` (a destination connection with the same external id is for another piece).
+3. Install: every required piece not available at a satisfying version is installed from npm as a platform piece (the `~`/`^` base version). Any failure answers `502 { failures }` before other writes.
+4. Apply: the project is made to mirror the request. Flows, tables and folders absent from the source are deleted; connections are created as `MISSING` placeholders or renamed, never deleted. Table rows are never copied. A table whose request carries no `status`/`trigger` keeps the destination's.
+5. `200` when every item applied, `207` when some failed, with `{ applied (created/updated/deleted/unchanged per kind), failed, connectionsAwaitingAuthorization, piecesInstalled, durationMs }`; a `project.replaced` application event (audit log) is emitted only then.
+
+A flow's folder is found by its `folderExternalId`, or else by a request folder whose external id equals the flow's `folderId`; otherwise the flow lands outside any folder.
+
 ## Flow approvals
 
 In a project marked **Sensitive**, publishing needs approval. A user without `PUBLISH_SENSITIVE_FLOW_ACCESS` who publishes gets a `PENDING` row in `flow_approval_request` (core table) instead of a published flow; the draft is locked, and a new request replaces the one already waiting for that flow. Publishing without the permission is never done directly: the server's publish hook routes it to a request.

@@ -43,7 +43,7 @@ function register({ ctx }: { ctx: ServerContext }): void {
     ctx.jobs.every({
         id: 'expire-pending-email-domains',
         intervalMs: EXPIRY_INTERVAL_MS,
-        handler: async () => expirePending({ database: ctx.database, log: ctx.log }),
+        handler: async () => expirePending({ ctx }),
     })
 }
 
@@ -109,6 +109,7 @@ async function add({ ctx, request }: { ctx: ServerContext, request: PluginReques
     if (error !== null || row === undefined) {
         throw ssoErrors.conflict({ message: 'This domain is already added.' })
     }
+    ctx.events.emitApplicationEvent({ action: 'sso.domain.added', data: { domain }, actor: { request } })
     return toEmailDomain({ row })
 }
 
@@ -143,13 +144,14 @@ async function verify({ ctx, request }: { ctx: ServerContext, request: PluginReq
         throw ssoErrors.conflict({ message: 'Another platform already verified this domain.' })
     }
     ctx.log.info('Email domain verified', { platformId, domain: current.domain })
+    ctx.events.emitApplicationEvent({ action: 'sso.domain.verified', data: { domain: current.domain }, actor: { request } })
     return toEmailDomain({ row: updated })
 }
 
 async function remove({ ctx, request }: { ctx: ServerContext, request: PluginRequest }): Promise<void> {
     const platformId = values.platformOf({ request })
     const id = request.params.id ?? ''
-    await ctx.database.transaction(async (tx) => {
+    const outcome = await ctx.database.transaction(async (tx) => {
         const platform = await platformStore.read({ executor: tx, platformId, lock: true })
         const row = await findOwn({ executor: tx, platformId, id, lock: true })
         if (platform === null || row === null) {
@@ -158,27 +160,39 @@ async function remove({ ctx, request }: { ctx: ServerContext, request: PluginReq
         const domain = toEmailDomain({ row })
         const othersVerified = (await verifiedDomains({ executor: tx, platformId })).filter((candidate) => candidate !== domain.domain)
         const turnsSamlOff = domain.verificationStatus === VERIFIED && othersVerified.length === 0
-        if (turnsSamlOff) {
-            const provider = await ssoProviderStore.findLive({ executor: tx, platformId, lock: true })
-            if (provider !== null && provider.status === 'ENABLED') {
-                if (!platformStore.hasOtherWorkingMethod({ platform, host: ctx.host })) {
-                    throw ssoErrors.conflict({ message: ONLY_METHOD_LEFT })
-                }
-                await ssoProviderStore.setStatus({ executor: tx, platformId, id: provider.id, status: 'DISABLED' })
-                await platformStore.writeLiveSaml({ executor: tx, platformId, saml: null })
+        const provider = turnsSamlOff ? await ssoProviderStore.findLive({ executor: tx, platformId, lock: true }) : null
+        const liveProvider = provider !== null && provider.status === 'ENABLED' ? provider : null
+        if (liveProvider !== null) {
+            if (!platformStore.hasOtherWorkingMethod({ platform, host: ctx.host })) {
+                throw ssoErrors.conflict({ message: ONLY_METHOD_LEFT })
             }
+            await ssoProviderStore.setStatus({ executor: tx, platformId, id: liveProvider.id, status: 'DISABLED' })
+            await platformStore.writeLiveSaml({ executor: tx, platformId, saml: null })
         }
         await tx.query({ sql: 'DELETE FROM "email_domain" WHERE "id" = $1 AND "platformId" = $2', params: [id, platformId] })
+        return { domain, disablesSaml: liveProvider !== null }
     })
+    const action = outcome.domain.verificationStatus === VERIFIED ? 'sso.domain.removed' : 'sso.domain.verification.cancelled'
+    ctx.events.emitApplicationEvent({ action, data: { domain: outcome.domain.domain }, actor: { request } })
+    if (outcome.disablesSaml) {
+        ctx.events.emitApplicationEvent({ action: 'sso.saml.disabled', data: {}, actor: { request } })
+    }
 }
 
-async function expirePending({ database, log }: { database: PluginDatabase, log: PluginLogger }): Promise<void> {
-    const removed = await database.query({
-        sql: 'DELETE FROM "email_domain" WHERE "verificationStatus" = $1 AND "created" < now() - interval \'7 days\' RETURNING "id"',
+async function expirePending({ ctx }: { ctx: ServerContext }): Promise<void> {
+    const removed = await ctx.database.query({
+        sql: 'DELETE FROM "email_domain" WHERE "verificationStatus" = $1 AND "created" < now() - interval \'7 days\' RETURNING "platformId", "domain"',
         params: [PENDING],
     })
     if (removed.length > 0) {
-        log.info('Dropped email domains not verified within 7 days', { count: removed.length })
+        ctx.log.info('Dropped email domains not verified within 7 days', { count: removed.length })
+    }
+    for (const row of removed) {
+        ctx.events.emitApplicationEvent({
+            action: 'sso.domain.expired',
+            data: { domain: values.text({ row, key: 'domain' }) },
+            actor: { platformId: values.text({ row, key: 'platformId' }) },
+        })
     }
 }
 

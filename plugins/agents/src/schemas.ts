@@ -39,6 +39,10 @@ export const ListConversationsQuery = z.object({
     agentId: z.string().optional(),
 })
 
+export const PickerConnectionsQuery = z.object({
+    pieceName: z.string().min(1).max(200).optional(),
+})
+
 export const SendMessageRequest = z.object({
     content: z.string().max(MAX_AGENT_TEXT_LENGTH),
     runId: z.string().regex(/^[0-9a-zA-Z]{21}$/).optional(),

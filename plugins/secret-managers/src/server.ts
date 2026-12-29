@@ -235,8 +235,10 @@ function requirePrincipal({ request }: { request: PluginRequest }): PluginPrinci
 
 function singleQuery({ request, name }: { request: PluginRequest, name: string }): string | null {
     const value = request.query[name]
-    const first = Array.isArray(value) ? value[0] : value
-    return first === undefined || first.length === 0 ? null : first
+    if (Array.isArray(value)) {
+        throw errors.validation({ message: `${name} must be given once` })
+    }
+    return value === undefined || value.length === 0 ? null : value
 }
 
 async function assertPlatformAdmin({ deps, principal }: { deps: Deps, principal: PluginPrincipal }): Promise<void> {

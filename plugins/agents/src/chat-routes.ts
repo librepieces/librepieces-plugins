@@ -1,12 +1,13 @@
 import { AgentRunJob, PluginRequest, Row, ServerContext } from '@librepieces/plugin-sdk/server'
 import { agentJobs } from './agent-jobs'
 import { agentStore } from './agent-store'
+import { pieceConnections } from './connections'
 import { conversations } from './conversations'
 import { db } from './db'
 import { chatFiles } from './files'
 import { gates } from './gates'
 import { ChatUser, http } from './http'
-import { AdminPageContext, CreateConversationRequest, FeedbackRequest, ListConversationsQuery, ResourcePageContext, SendMessageRequest, ToolApprovalRequest, UpdateConversationRequest } from './schemas'
+import { AdminPageContext, CreateConversationRequest, FeedbackRequest, ListConversationsQuery, PickerConnectionsQuery, ResourcePageContext, SendMessageRequest, ToolApprovalRequest, UpdateConversationRequest } from './schemas'
 
 export const chatRoutes = {
     register({ ctx }: { ctx: ServerContext }): void {
@@ -277,8 +278,11 @@ export const chatRoutes = {
             mount: 'api',
             access: 'platform-user',
             handler: async (request) => {
-                const { row } = await owned({ ctx, request })
-                return { body: { connections: [], reconnectOnly: false, ...optional({ key: 'projectId', value: db.nullableStr(row, 'projectId') }) } }
+                const { row, user } = await owned({ ctx, request })
+                const query = http.query({ schema: PickerConnectionsQuery, request })
+                const projectId = db.nullableStr(row, 'projectId')
+                const choices = query.pieceName === undefined ? [] : await pieceConnections.list({ ctx, user, pieceName: pieceConnections.normalizePieceName({ pieceName: query.pieceName }), preferredProjectId: projectId })
+                return { body: { connections: choices.map((choice) => pieceConnections.toOption({ choice })), reconnectOnly: false, ...optional({ key: 'projectId', value: projectId }) } }
             },
         })
 

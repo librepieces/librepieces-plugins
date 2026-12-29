@@ -86,6 +86,7 @@ async function create({ ctx, request }: { ctx: ServerContext, request: PluginReq
         return created
     })
     ctx.log.info('SAML single sign-on connected', { platformId })
+    ctx.events.emitApplicationEvent({ action: 'sso.saml.connected', data: {}, actor: { request } })
     return ssoProviderStore.summaryOf({ provider })
 }
 
@@ -100,7 +101,7 @@ async function update({ ctx, request }: { ctx: ServerContext, request: PluginReq
     if (newSaml !== undefined) {
         await samlConfig.assertUsable({ saml: newSaml, outbound: ctx.outbound, cache: ctx.cache })
     }
-    const provider = await ctx.database.transaction(async (tx) => {
+    const { provider, action } = await ctx.database.transaction(async (tx) => {
         const platform = await lockPlatform({ ctx, tx, platformId })
         const current = await ssoProviderStore.findOwn({ executor: tx, platformId, id, lock: true })
         if (current === null) {
@@ -123,8 +124,12 @@ async function update({ ctx, request }: { ctx: ServerContext, request: PluginReq
         if (turnsOff) {
             await platformStore.writeLiveSaml({ executor: tx, platformId, saml: null })
         }
-        return updated
+        const replaced = status === 'ENABLED' && !turnsOn && !ssoProviderStore.sameSaml({ left: current.saml, right: saml })
+        return { provider: updated, action: samlChangeAction({ turnsOn, turnsOff, replaced }) }
     })
+    if (action !== null) {
+        ctx.events.emitApplicationEvent({ action, data: {}, actor: { request } })
+    }
     return ssoProviderStore.summaryOf({ provider })
 }
 
@@ -145,6 +150,17 @@ async function remove({ ctx, request }: { ctx: ServerContext, request: PluginReq
         }
         await ssoProviderStore.remove({ executor: tx, platformId, id })
     })
+    ctx.events.emitApplicationEvent({ action: 'sso.saml.removed', data: {}, actor: { request } })
+}
+
+function samlChangeAction({ turnsOn, turnsOff, replaced }: { turnsOn: boolean, turnsOff: boolean, replaced: boolean }): string | null {
+    if (turnsOn) {
+        return 'sso.saml.enabled'
+    }
+    if (turnsOff) {
+        return 'sso.saml.disabled'
+    }
+    return replaced ? 'sso.saml.replaced' : null
 }
 
 async function lockPlatform({ ctx, tx, platformId }: { ctx: ServerContext, tx: SqlExecutor, platformId: string }): Promise<PlatformSignIn> {

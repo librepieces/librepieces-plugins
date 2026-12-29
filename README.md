@@ -15,12 +15,15 @@ Activepieces with MIT code only. Every plugin here is written from scratch and i
 | [`sso`](plugins/sso) | Google sign-in, SAML, verified email domains | `ssoEnabled`, `multipleEmailDomainsEnabled` |
 | [`scim`](plugins/scim) | SCIM 2.0 user and group provisioning | `scimEnabled` |
 | [`embedding`](plugins/embedding) | Signing keys, JWT sign-in for embedded users, allowed embed origins, the embed SDK script | `embeddingEnabled` |
-| [`secret-managers`](plugins/secret-managers) | Connection values read from HashiCorp Vault, AWS Secrets Manager or CyberArk Conjur | `secretManagersEnabled` |
+| [`secret-managers`](plugins/secret-managers) | Connection values read from HashiCorp Vault, AWS Secrets Manager, CyberArk Conjur or 1Password | `secretManagersEnabled` |
 | [`piece-sets`](plugins/piece-sets) | Which pieces, actions and triggers each project sees, and required actions | `managePiecesEnabled` |
 | [`templates`](plugins/templates) | Platform flow templates | `manageTemplatesEnabled` |
 | [`event-streaming`](plugins/event-streaming) | Sends platform events to webhook destinations | `eventStreamingEnabled` |
 | [`environments`](plugins/environments) | Git sync, project releases and flow approvals | `environmentsEnabled` |
 | [`agents`](plugins/agents) | AI chat, memory, agents and the agent flow step | `chatEnabled`, `agentsEnabled` |
+| [`global-connections`](plugins/global-connections) | Connections created by platform admins and shared with chosen projects | `globalConnectionsEnabled` |
+| [`usage`](plugins/usage) | The Usage page: plan limits and credits used by project, with no billing | - |
+| [`local-authn`](plugins/local-authn) | Forgot password and email verification by emailed link | - |
 
 Install only the plugins you want. Without a plugin the feature stays off, as in the Community Edition.
 
@@ -56,7 +59,8 @@ plugins below has one.
 | `AP_SMTP_SENDER_NAME` | Sender name |
 | `AP_SMTP_TLS_REJECT_UNAUTHORIZED` | `false` accepts a self-signed certificate |
 
-Port 465 uses TLS from the start; other ports upgrade with STARTTLS when the server offers it.
+Port 465 uses TLS from the start; other ports upgrade with STARTTLS when the server offers it. A `custom` message
+with `replyTo` (agent emails set it to the requesting user) gets a `Reply-To` header.
 
 ## Branding
 
@@ -70,9 +74,14 @@ and its last use is recorded at most once a minute. No variables.
 
 ## Audit log
 
-Records the platform's application events (sign-ins, flow, connection, project and member changes) in its own
-table and serves them at `GET /v1/audit-events`. A periodic job removes entries older than the platform's
-retention setting.
+Records the platform's application events (sign-up, sign-in, password reset and email changes; invitations sent,
+accepted and deleted; flow, folder, connection, variable and agent changes; flow runs; project roles, releases and
+replacements; authentication and SSO settings; official piece additions) in its own table. Project creation, rename
+and deletion, member role changes and removals, and platform user changes have no shared event and are not recorded.
+It serves them at `GET /v1/audit-events`. A periodic job removes entries older than the platform's
+retention setting. Plugins record their own actions with `ctx.events.emitApplicationEvent` (sso: email domains and
+SAML setup; rbac: project roles; environments: releases and flow approvals; embedding: signing keys and managed
+sign-in); the host drops an event whose payload does not match the shared schema, so every recorded row renders.
 
 | Variable | Description |
 |---|---|
@@ -130,16 +139,20 @@ Filters support `attr eq "value"` only; bulk, sort and etags are not supported.
 ## Embedding
 
 Signing keys (`/v1/signing-keys`), the token exchange `POST /v1/managed-authn/external-token` (an RS256 JWT
-signed with one of those keys, `kid` = key id), and `POST /v1/embed-subdomain/allowed-embed-origins`. The embed
+signed with one of those keys, `kid` = key id; the token must carry `exp`, and its `role` and v4 `pieceSet` must
+exist before any user or project is created), and `POST /v1/embed-subdomain/allowed-embed-origins`. The embed
 SDK script is served at `<AP_FRONTEND_URL>/api/v1/plugins/embedding/sdk.js`. The custom embed hostname is Cloud
 only and not included. No variables.
 
 ## Secret managers
 
 Connection values written as `{{<connectionId>|ap_sep_v1|<path>}}` are read from a secret manager when used.
-Supported: HashiCorp Vault (AppRole, KV v2), AWS Secrets Manager and CyberArk Conjur. 1Password is listed in the
-screen but not supported yet; connecting to it fails. Resolved values are cached, encrypted, for one hour.
-Requests go through the SSRF filter, so a manager on a private address needs `AP_SSRF_ALLOW_LIST`.
+Supported: HashiCorp Vault (AppRole, KV v2), AWS Secrets Manager, CyberArk Conjur and 1Password (service account
+token, references `op://vault/item/field` or `op://vault/item/section/field`). Resolved values are cached, encrypted,
+for one hour. Vault and Conjur requests go through the SSRF filter, so a manager on a private address needs
+`AP_SSRF_ALLOW_LIST`. 1Password runs the official `@1password/sdk` (WebAssembly, inlined into `server.cjs` by
+`build.plugins.mjs`, loaded on first use): it talks to 1Password directly, so the token's sign-in address must be a
+`1password.com`, `1password.ca` or `1password.eu` host. `npm test` in the plugin folder runs the 1Password tests.
 
 ## Piece sets
 
@@ -159,8 +172,10 @@ URLs you add. No variables.
 ## Environments
 
 Git sync over SSH (`/v1/git-repos`), project releases from Git, another project or a rollback
-(`/v1/project-releases`), and flow approvals for sensitive projects (`/v1/flow-approval-requests`). Approvals
-only take effect with the `rbac` plugin, because without roles every member may publish. See
+(`/v1/project-releases`), project replace for `ap project replace` (`POST /v1/projects/:id/replace`), and flow
+approvals for sensitive projects (`/v1/flow-approval-requests`). Approvals
+only take effect with the `rbac` plugin, because without roles every member may publish. In a sensitive project a
+release or replace that would delete flows is refused (403) unless an approver applies it. See
 [plugins/environments/README.md](plugins/environments/README.md).
 
 | Variable | Description |
@@ -172,8 +187,63 @@ The server needs `git` and `ssh` on its `PATH`.
 ## Agents
 
 AI chat with memory and personalization, agents (`/v1/agents`), agent runs and the agent flow step. Tools can
-run piece actions, flows and knowledge base searches; some tools (email, code, data exploration) are not
-available yet. Needs an AI provider set up under Platform → AI and a worker. No variables.
+run piece actions, flows and knowledge base searches, list and check connections (`ap_discover_action_auth`,
+`ap_revalidate_connection`, the chat connection picker), read data (`ap_explore_data`), list resources across
+projects, run code (`ap_run_code`, in the same sandbox as code steps) and send email (`ap_send_email`, through the
+host mailer: only when SMTP is set up; emailing anyone but the user needs their approval in the chat, 30 emails per
+user per hour). MCP servers on agents are checked by the core
+`POST /v1/projects/:projectId/agent-tools/mcp/validate`. Web search, scraping and image tools come
+from Platform → AI → Capabilities. Agent changes and actions run by agents go to the audit log. Needs an AI provider
+set up under Platform → AI and a worker. Chat attachments are stored in the core `file` table and deleted with
+their conversation. Saving an agent without `goLive: false` publishes its draft, like the agent page expects.
+
+| Variable | Description |
+|---|---|
+| `AP_WORKER_CONCURRENCY` | Set it to `2` or more on the worker. An agent run holds a worker slot for the whole turn, and its piece, code, synchronous flow and connection tools each need a second slot. When every slot holds an agent run, those tools wait 20 seconds and then fail with a message asking for more slots, instead of hanging |
+| `AP_SSRF_ALLOW_LIST` | Set it on the **worker** as well as the app. MCP servers and web search (SearXNG) are called from the worker process, which reads only its own environment; the app forwards the list to sandboxes, not to the worker |
+
+Agent evals (`packages/server/worker/test/lib/agent-eval/live`): set `AP_API_KEY` on the server; the harness calls
+`GET /v1/agents/eval/sandbox-platform`, `POST /v1/agents/eval/turn/start` and
+`GET /v1/agents/eval/conversations/:id/state` with that key in the `api-key` header. Turns run as the owner of the
+oldest platform; without `AP_API_KEY` these routes answer 404.
+
+## Workers
+
+Turns on worker groups (Platform Admin → Workers → Worker groups, `/v1/worker-groups`). A group is a label:
+start workers with `AP_WORKER_GROUP_ID=<label>` (and `AP_WORKER_GROUP_SCOPE=project` or `flow`,
+and `AP_REUSE_SANDBOX` set to `true` or `false`), then move projects or pin flows to it. Their
+flow and webhook runs go to `project-<label>-jobs` / `flow-<label>-jobs` and only those workers take them.
+Project concurrency limits on that page need `AP_PROJECT_RATE_LIMITER_ENABLED=true` on the app.
+Platform-scope dedicated workers and execution priority are Cloud features and are not included.
+
+## Global connections
+
+Platform admins create app connections at platform scope (Platform Admin → Connections, `/v1/global-connections`,
+also with an API key) and choose the projects that may use them. Flows in those projects pick and run them like
+their own connections; project members cannot edit or delete them. The new and edit project dialogs set which
+global connections a project gets. Platform OAuth2 apps are a separate feature and are not included. No variables.
+
+## Usage
+
+Serves the Usage page (Platform Admin → Usage, `/v1/platform-billing/info` and
+`/v1/platform-billing/projects-usage`): the Credits and Users cards, and credits used by project. The
+Active Flows and Team Projects cards appear only when the plan sets a limit for them (`activeFlowsLimit`,
+`billedTeamProjectsLimit`); with no limit the Usage screen hides them.
+It records the credits the core charges, the same rule upstream bills by: 1 per
+production run, plus AI, chat and MCP credits. Calls with your own AI provider key cost 0 credits, as upstream.
+The Credits card counts the current calendar month (UTC); it shows Unlimited because no credit limit is
+enforced. Nothing is billed and nothing blocks a run. The Billing page, plans, top-ups and license keys stay off.
+Credits are recorded from the moment the plugin is installed, not backfilled. No variables.
+
+## Local authentication
+
+Serves `POST /v1/authn/local/reset-password` and `POST /v1/authn/local/verify-email`, the two halves the core
+lacks: the core already answers `POST /v1/otp` and emails the link through the `smtp` plugin, so install both.
+The link's code is the core OTP (same table, expiry and guess limits); a wrong, used or expired code answers
+`410 INVALID_OTP`, the same for an unknown account. A reset replaces the password, signs out every session and
+records `user.password.reset`; a verification records `user.email.verified`. Both are rate limited like sign-in
+(`AP_API_RATE_LIMIT_AUTHN_MAX`, `AP_API_RATE_LIMIT_AUTHN_WINDOW`). Sign-up is unchanged: on Community a new account
+is verified at once. The web hides the "Forgot your password?" link on Community; open `/forget-password`.
 
 ## Development
 

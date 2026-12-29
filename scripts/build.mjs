@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as esbuild from 'esbuild'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -18,6 +18,8 @@ for (const name of plugins) {
         throw new Error(`plugins/${name}/package.json needs "librepieces.id": "${name}"`)
     }
     const builds = []
+    const hooksFile = path.join(dir, 'build.plugins.mjs')
+    const serverPlugins = fs.existsSync(hooksFile) ? (await import(pathToFileURL(hooksFile).href)).default : []
     if (manifest.server) {
         builds.push({
             entryPoints: [path.join(dir, 'src', 'server.ts')],
@@ -25,6 +27,7 @@ for (const name of plugins) {
             platform: 'node',
             format: 'cjs',
             target: 'node22',
+            plugins: serverPlugins,
         })
     }
     if (manifest.web) {

@@ -51,6 +51,7 @@ export default defineServerPlugin({
                 access: 'platform-admin',
                 principals: ['api-key'],
                 bodyContentTypes: SCIM_BODY_CONTENT_TYPES,
+                unauthenticated: missingApiKey(),
                 handler: async (request) => handle({ ctx, route, request }),
             })
         }
@@ -61,7 +62,7 @@ export default defineServerPlugin({
 async function handle({ ctx, route, request }: { ctx: ServerContext, route: ScimRoute, request: PluginRequest }): Promise<PluginResponse> {
     const platformId = request.principal?.platformId
     if (platformId === undefined) {
-        return scim.error({ status: 401, detail: 'A platform API key is required', scimType: null })
+        return missingApiKey()
     }
     try {
         return await route.handler({ platformId, request })
@@ -77,6 +78,10 @@ async function handle({ ctx, route, request }: { ctx: ServerContext, route: Scim
         ctx.log.error('SCIM request failed', { method: route.method, path: route.path, platformId, error: error instanceof Error ? error.message : String(error) })
         return scim.error({ status: 500, detail: 'Internal server error', scimType: null })
     }
+}
+
+function missingApiKey(): PluginResponse {
+    return scim.error({ status: 401, detail: 'A platform API key is required', scimType: null })
 }
 
 function clientStatusOf({ error }: { error: unknown }): number | null {

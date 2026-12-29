@@ -171,7 +171,27 @@ function quote({ value }: { value: string }): string {
 }
 
 function cleanOutput({ text, session }: { text: string, session: GitSession }): string {
-    return text.split(session.dir).join('<tmp>').slice(0, MAX_ERROR_LENGTH)
+    const withoutNoise = text
+        .split(/\r?\n/)
+        .filter((line) => !HOST_ADDED_LINE.test(line))
+        .join('\n')
+        .trim()
+    return withoutNoise.replace(tempDirPattern({ dir: session.dir }), '<tmp>').replace(TEMP_DIR_FALLBACK, '<tmp>').slice(0, MAX_ERROR_LENGTH)
+}
+
+function tempDirPattern({ dir }: { dir: string }): RegExp {
+    const forward = dir.replace(/\\/g, '/')
+    const drive = /^([A-Za-z]):\//.exec(forward)
+    const variants = [
+        dir,
+        dir.replace(/\\/g, '\\\\'),
+        forward,
+        ...(drive === null ? [] : [`/${(drive[1] ?? '').toLowerCase()}/${forward.slice(3)}`]),
+    ]
+    const alternatives = [...new Set(variants)]
+        .sort((a, b) => b.length - a.length)
+        .map((variant) => variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    return new RegExp(alternatives.join('|'), process.platform === 'win32' ? 'gi' : 'g')
 }
 
 export class GitError extends Error {
@@ -208,6 +228,10 @@ const COMMAND_TIMEOUT_MS = 120_000
 const CONNECT_TIMEOUT_SECONDS = 20
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 const MAX_ERROR_LENGTH = 2_000
+
+const TEMP_DIR_FALLBACK = /[^\s'"`]*lp-git-[A-Za-z0-9]{6}/g
+
+const HOST_ADDED_LINE = /^\s*Warning: Permanently added .* to the list of known hosts\.?\s*$/i
 
 export type GitRemote = {
     remoteUrl: string

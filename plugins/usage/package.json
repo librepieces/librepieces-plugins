@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/usage",
+  "version": "0.1.0",
+  "description": "Records the credits the core charges per project and serves the platform Usage page (plan limits and credits usage by project) without a billing provider",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "usage",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

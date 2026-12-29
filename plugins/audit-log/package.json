@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Records LibrePieces audit events, serves the platform audit log and applies its retention period",
   "license": "MIT",
+  "scripts": {
+    "test": "esbuild src/record.test.ts --bundle --platform=node --format=cjs --outfile=dist/test/record.test.cjs --log-level=warning && node --test dist/test/record.test.cjs"
+  },
   "files": [
     "dist"
   ],

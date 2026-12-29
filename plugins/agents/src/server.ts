@@ -1,6 +1,8 @@
 import { defineServerPlugin } from '@librepieces/plugin-sdk/server'
 import { agentRoutes } from './agent-routes'
 import { chatRoutes } from './chat-routes'
+import { agentEmail } from './email'
+import { agentEvals } from './evals'
 import { flowStepHandlers } from './flow-step'
 import { memory } from './memory'
 import { personalization } from './personalization'
@@ -31,6 +33,7 @@ export default defineServerPlugin({
             ...chat,
             ...personalization.handlers({ ctx }),
             ...flowStepHandlers.create({ ctx }),
+            ...agentEmail.handlers({ ctx }),
             sweepRetention: async () => {
                 await chat.sweepRetention?.()
                 await flowStepHandlers.sweepRetention({ ctx })
@@ -42,6 +45,7 @@ export default defineServerPlugin({
         })
         chatRoutes.register({ ctx })
         agentRoutes.register({ ctx })
+        agentEvals.register({ ctx })
         memory.register({ ctx })
         personalization.register({ ctx })
         ctx.log.info('Chat with AI and agents ready')

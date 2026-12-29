@@ -128,36 +128,53 @@ export const pieceSetConfig = {
     describeActions,
 }
 
+const MAX_NAME_LENGTH = 255
+const MAX_LIST_LENGTH = 5000
+
+const BoundedNameSchema = z.string().max(MAX_NAME_LENGTH)
+
+const BoundedActionsByPieceSchema = z.record(BoundedNameSchema, z.array(BoundedNameSchema).max(MAX_LIST_LENGTH))
+
+const BoundedPieceSelectionSchema = z.object({
+    mode: z.enum(['include_all', 'exclude_all']).default('include_all'),
+    exceptions: z.array(BoundedNameSchema).max(MAX_LIST_LENGTH).default([]),
+})
+
+const BoundedComponentSelectionSchema = z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('all') }),
+    z.object({ mode: z.literal('selected'), selected: z.array(BoundedNameSchema).max(MAX_LIST_LENGTH) }),
+])
+
 export const CreatePieceSetRequestSchema = z.object({
-    name: z.string().min(1),
-    key: z.string().optional(),
-    pieces: PieceSelectionSchema.optional(),
+    name: z.string().min(1).max(MAX_NAME_LENGTH),
+    key: BoundedNameSchema.optional(),
+    pieces: BoundedPieceSelectionSchema.optional(),
 })
 
 export const UpdatePieceSetRequestSchema = z.object({
-    name: z.string().min(1).optional(),
-    key: z.string().optional(),
-    pieces: PieceSelectionSchema.optional(),
-    actions: z.record(z.string(), ComponentSelectionSchema).optional(),
-    triggers: z.record(z.string(), ComponentSelectionSchema).optional(),
+    name: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+    key: BoundedNameSchema.optional(),
+    pieces: BoundedPieceSelectionSchema.optional(),
+    actions: z.record(BoundedNameSchema, BoundedComponentSelectionSchema).optional(),
+    triggers: z.record(BoundedNameSchema, BoundedComponentSelectionSchema).optional(),
     requiredActions: z.object({
         mode: z.enum(['any', 'all']).optional(),
-        actions: ActionsByPieceSchema.optional(),
+        actions: BoundedActionsByPieceSchema.optional(),
     }).optional(),
 })
 
 export const DuplicatePieceSetRequestSchema = z.object({
-    name: z.string().min(1),
+    name: z.string().min(1).max(MAX_NAME_LENGTH),
 })
 
 export const AssignProjectsRequestSchema = z.object({
-    projectIds: z.array(z.string().min(1)).min(1),
+    projectIds: z.array(z.string().min(1).max(MAX_NAME_LENGTH)).min(1).max(MAX_LIST_LENGTH),
 })
 
 export const ListPieceSetsQuerySchema = z.object({
-    cursor: z.string().optional(),
+    cursor: z.string().max(MAX_LIST_LENGTH).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(10),
-    name: z.string().optional(),
+    name: BoundedNameSchema.optional(),
 })
 
 export type PieceSetConfig = z.infer<typeof PieceSetConfigSchema>

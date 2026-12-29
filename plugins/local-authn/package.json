@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/local-authn",
+  "version": "0.1.0",
+  "description": "Password reset and email verification by emailed link for local (email and password) accounts",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "local-authn",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

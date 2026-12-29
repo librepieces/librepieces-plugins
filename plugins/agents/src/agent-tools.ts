@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { agentWrites } from './agent-routes'
 import { AgentConfig, agentDefaults, AgentTool } from './agent-schemas'
 import { agentStore, AgentUser } from './agent-store'
+import { agentAudit } from './audit'
 import { conversations } from './conversations'
 import { db } from './db'
 import { gates } from './gates'
@@ -30,8 +31,15 @@ export const agentTools = {
 async function run({ ctx, input, user, conversation }: ToolContext): Promise<AgentToolResult> {
     const projectId = db.nullableStr(conversation, 'projectId')
     switch (input.toolName) {
-        case 'ap_execute_action':
-            return executeAction({ ctx, input, user, conversation })
+        case 'ap_execute_action': {
+            const result = await executeAction({ ctx, input, user, conversation })
+            const args = ExecuteActionInput.safeParse(input.toolInput)
+            if (args.success) {
+                const selected = await gates.selectedConnection({ cache: ctx.cache, conversationId: db.str(conversation, 'id'), pieceName: args.data.pieceName })
+                await agentAudit.pieceActionExecuted({ ctx, conversation, pieceName: args.data.pieceName, actionName: args.data.actionName, connectionExternalId: args.data.connectionExternalId ?? selected?.externalId, result })
+            }
+            return result
+        }
         case 'ap_list_agents':
             return listAgents({ ctx, user, projectId })
         case 'ap_create_agent': {
@@ -46,13 +54,14 @@ async function run({ ctx, input, user, conversation }: ToolContext): Promise<Age
                 projectId,
                 fields: { displayName: args.displayName, description: args.description ?? null, icon: agentDefaults.icon, color: agentDefaults.color, folderId: null, draft: { ...EMPTY_CONFIG, instructions: args.instructions } },
             })
+            agentAudit.agentChanged({ ctx, action: 'agent.created', row, actor: user })
             return success({ message: `Created the agent "${args.displayName}".`, data: { agentId: db.str(row, 'id') } })
         }
         case 'ap_update_agent': {
             const args = UpdateAgentInput.parse(input.toolInput)
             const agent = await editableAgent({ ctx, user, conversation, agentId: args.agentId })
             const draft = draftOf({ row: agent })
-            await agentWrites.update({
+            const updated = await agentWrites.update({
                 ctx,
                 id: db.str(agent, 'id'),
                 platformId: user.platformId,
@@ -63,6 +72,7 @@ async function run({ ctx, input, user, conversation }: ToolContext): Promise<Age
                     goLive: args.publish === true,
                 },
             })
+            auditUpdate({ ctx, row: updated, user, published: args.publish === true })
             return success({ message: `Updated the agent${args.publish === true ? ' and published it' : ''}.`, data: { agentId: db.str(agent, 'id') } })
         }
         case 'ap_add_agent_tool': {
@@ -88,7 +98,8 @@ async function run({ ctx, input, user, conversation }: ToolContext): Promise<Age
                     },
                 }]
             })
-            await agentWrites.update({ ctx, id: db.str(agent, 'id'), platformId: user.platformId, changes: { draft: { ...draft, tools: [...draft.tools, ...added] }, goLive: args.publish === true } })
+            const updated = await agentWrites.update({ ctx, id: db.str(agent, 'id'), platformId: user.platformId, changes: { draft: { ...draft, tools: [...draft.tools, ...added] }, goLive: args.publish === true } })
+            auditUpdate({ ctx, row: updated, user, published: args.publish === true })
             return success({ message: `Added ${added.map((tool) => tool.toolName).join(', ')} to the agent.`, data: { agentId: db.str(agent, 'id') } })
         }
         case 'ap_remove_agent_tool': {
@@ -96,7 +107,8 @@ async function run({ ctx, input, user, conversation }: ToolContext): Promise<Age
             const agent = await editableAgent({ ctx, user, conversation, agentId: args.agentId })
             const draft = draftOf({ row: agent })
             const kept = draft.tools.filter((tool) => !(tool.type === 'PIECE' && args.actionNames.includes(tool.pieceMetadata.actionName) && (args.pieceName === undefined || tool.pieceMetadata.pieceName === args.pieceName)) && !args.actionNames.includes(tool.toolName))
-            await agentWrites.update({ ctx, id: db.str(agent, 'id'), platformId: user.platformId, changes: { draft: { ...draft, tools: kept }, goLive: args.publish === true } })
+            const updated = await agentWrites.update({ ctx, id: db.str(agent, 'id'), platformId: user.platformId, changes: { draft: { ...draft, tools: kept }, goLive: args.publish === true } })
+            auditUpdate({ ctx, row: updated, user, published: args.publish === true })
             return success({ message: `Removed ${draft.tools.length - kept.length} tool(s) from the agent.`, data: { agentId: db.str(agent, 'id') } })
         }
         default:
@@ -154,6 +166,13 @@ async function latestPieceVersion({ ctx, platformId, pieceName }: { ctx: ServerC
         params: [pieceName, platformId],
     })
     return row === undefined ? null : db.str(row, 'version')
+}
+
+function auditUpdate({ ctx, row, user, published }: { ctx: ServerContext, row: Row, user: AgentUser, published: boolean }): void {
+    agentAudit.agentChanged({ ctx, action: 'agent.updated', row, actor: user })
+    if (published) {
+        agentAudit.agentChanged({ ctx, action: 'agent.published', row, actor: user })
+    }
 }
 
 function draftOf({ row }: { row: Row }): AgentConfig {

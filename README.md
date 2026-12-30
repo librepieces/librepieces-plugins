@@ -24,15 +24,18 @@ Activepieces with MIT code only. Every plugin here is written from scratch and i
 | [`global-connections`](plugins/global-connections) | Connections created by platform admins and shared with chosen projects | `globalConnectionsEnabled` |
 | [`usage`](plugins/usage) | The Usage page: plan limits and credits used by project, with no billing | - |
 | [`local-authn`](plugins/local-authn) | Forgot password and email verification by emailed link | - |
+| [`workers`](plugins/workers) | Worker groups: projects and flows on their own queue and workers | `workerGroupsEnabled` |
 
-Install only the plugins you want. Without a plugin the feature stays off, as in the Community Edition.
+LibrePieces pins every plugin here in its `packages/librepieces/plugins/plugins.json`, and its Docker build
+installs them. Remove an entry to leave that feature off: without a plugin the feature stays off, as in the
+Community Edition.
 
 Every plugin was tested end to end with LibrePieces: see the [test report](docs/test-report.md).
 
 ## How a plugin is built
 
-A plugin depends on `@librepieces/plugin-sdk` and nothing else from LibrePieces. It ships two bundles,
-declared in its `package.json`:
+A plugin depends on `@librepieces/plugin-sdk` and nothing else from LibrePieces. It ships a server bundle
+and, only when it adds pages, a web bundle, declared in its `package.json`:
 
 ```json
 "librepieces": { "id": "smtp", "sdk": "^0.2.0", "server": "dist/server.cjs", "web": "dist/web.js" }
@@ -245,7 +248,7 @@ The link's code is the core OTP (same table, expiry and guess limits); a wrong, 
 `410 INVALID_OTP`, the same for an unknown account. A reset replaces the password, signs out every session and
 records `user.password.reset`; a verification records `user.email.verified`. Both are rate limited like sign-in
 (`AP_API_RATE_LIMIT_AUTHN_MAX`, `AP_API_RATE_LIMIT_AUTHN_WINDOW`). Sign-up is unchanged: on Community a new account
-is verified at once. The web hides the "Forgot your password?" link on Community; open `/forget-password`.
+is verified at once. The sign-in page shows "Forgot your password?" once SMTP is configured.
 
 ## Development
 

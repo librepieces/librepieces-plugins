@@ -1,6 +1,6 @@
 {
   "name": "@librepieces-plugins/environments",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Git sync and project releases (environments): push flows and tables to a Git branch, and release a project from Git, another project or an earlier release",
   "license": "MIT",
   "files": [

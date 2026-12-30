@@ -25,7 +25,8 @@ export const managedAuthn = {
 }
 
 async function signIn({ ctx, platformId, claims, request }: { ctx: ServerContext, platformId: string, claims: ExternalClaims, request: PluginRequest }): Promise<Record<string, unknown>> {
-    await assertClaimsResolvable({ ctx, platformId, claims })
+    await assertRoleExists({ ctx, platformId, roleName: claims.roleName })
+    const pieceSetKey = await resolvePieceSetKey({ ctx, platformId, requested: claims.pieceSetKey })
     const known = await ctx.directory.findUser({ platformId, externalId: claims.externalUserId })
     const user = await ctx.directory.upsertUser({
         platformId,
@@ -41,7 +42,7 @@ async function signIn({ ctx, platformId, claims, request }: { ctx: ServerContext
         externalId: claims.externalProjectId,
         displayName: existing?.displayName ?? claims.externalProjectId,
         ...(claims.concurrencyPool === undefined ? {} : { concurrencyPool: claims.concurrencyPool }),
-        ...(claims.pieceSetKey === undefined ? {} : { pieceSetKey: claims.pieceSetKey }),
+        ...(pieceSetKey === undefined ? {} : { pieceSetKey }),
     })
     await ctx.directory.setMember({ projectId: project.id, userId: user.id, roleName: claims.roleName })
     ctx.log.debug('Managed user signed in', { platformId, userId: user.id, projectId: project.id })
@@ -53,24 +54,29 @@ async function signIn({ ctx, platformId, claims, request }: { ctx: ServerContext
     return ctx.directory.issueSession({ userId: user.id, platformId, projectId: project.id })
 }
 
-async function assertClaimsResolvable({ ctx, platformId, claims }: { ctx: ServerContext, platformId: string, claims: ExternalClaims }): Promise<void> {
+async function assertRoleExists({ ctx, platformId, roleName }: { ctx: ServerContext, platformId: string, roleName: string }): Promise<void> {
     const roles = await ctx.database.query({
         sql: 'SELECT "id" FROM "project_role" WHERE ("platformId" = $1 OR "platformId" IS NULL) AND lower("name") = lower($2) LIMIT 1',
-        params: [platformId, claims.roleName],
+        params: [platformId, roleName],
     })
     if (roles.length === 0) {
-        throw pluginError({ status: 400, code: 'VALIDATION', params: { message: `Project role ${claims.roleName} not found` } })
+        throw pluginError({ status: 400, code: 'VALIDATION', params: { message: `Project role ${roleName} not found` } })
     }
-    if (claims.pieceSetKey === undefined) {
-        return
+}
+
+async function resolvePieceSetKey({ ctx, platformId, requested }: { ctx: ServerContext, platformId: string, requested: string | null | undefined }): Promise<string | null | undefined> {
+    if (requested === undefined || requested === null) {
+        return requested
     }
     const pieceSets = await ctx.database.query({
         sql: 'SELECT "id" FROM "piece_set" WHERE "platformId" = $1 AND "key" = $2 LIMIT 1',
-        params: [platformId, claims.pieceSetKey],
+        params: [platformId, requested],
     })
-    if (pieceSets.length === 0) {
-        throw pluginError({ status: 400, code: 'VALIDATION', params: { message: `Piece set with key ${claims.pieceSetKey} not found` } })
+    if (pieceSets.length > 0) {
+        return requested
     }
+    ctx.log.info('Piece set key not found, the project uses the default set', { platformId, pieceSetKey: requested })
+    return null
 }
 
 function managedEmail({ platformId, externalUserId }: { platformId: string, externalUserId: string }): string {

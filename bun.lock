@@ -14,7 +14,7 @@
     },
     "plugins/agents": {
       "name": "@librepieces-plugins/agents",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "zod": "4.3.6",
       },
@@ -37,11 +37,11 @@
     },
     "plugins/embedding": {
       "name": "@librepieces-plugins/embedding",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "plugins/environments": {
       "name": "@librepieces-plugins/environments",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "zod": "4.3.6",
       },
@@ -60,6 +60,13 @@
     "plugins/local-authn": {
       "name": "@librepieces-plugins/local-authn",
       "version": "0.1.0",
+    },
+    "plugins/oauth-apps": {
+      "name": "@librepieces-plugins/oauth-apps",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "4.3.6",
+      },
     },
     "plugins/piece-sets": {
       "name": "@librepieces-plugins/piece-sets",
@@ -258,6 +265,8 @@
     "@librepieces-plugins/global-connections": ["@librepieces-plugins/global-connections@workspace:plugins/global-connections"],
 
     "@librepieces-plugins/local-authn": ["@librepieces-plugins/local-authn@workspace:plugins/local-authn"],
+
+    "@librepieces-plugins/oauth-apps": ["@librepieces-plugins/oauth-apps@workspace:plugins/oauth-apps"],
 
     "@librepieces-plugins/piece-sets": ["@librepieces-plugins/piece-sets@workspace:plugins/piece-sets"],
 

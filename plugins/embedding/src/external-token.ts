@@ -86,8 +86,30 @@ function parseClaims({ payload }: { payload: Record<string, unknown> }): Externa
         lastName: lastName.slice(0, MAX_NAME_LENGTH),
         roleName: roleNameOf({ value: payload.role }),
         concurrencyPool: concurrencyPoolOf({ payload }),
-        pieceSetKey: payload.version === 'v4' ? values.optionalString({ value: payload.pieceSet }) : undefined,
+        pieceSetKey: pieceSetKeyOf({ payload }),
     }
+}
+
+function pieceSetKeyOf({ payload }: { payload: Record<string, unknown> }): string | null | undefined {
+    if (payload.version === 'v4') {
+        return values.optionalString({ value: payload.pieceSet })
+    }
+    const filterType = payload.piecesFilterType
+    if (filterType === undefined || filterType === null) {
+        return undefined
+    }
+    if (filterType === PIECES_FILTER_NONE) {
+        return null
+    }
+    if (filterType !== PIECES_FILTER_ALLOWED) {
+        throw invalidClaims({ message: `piecesFilterType must be ${PIECES_FILTER_NONE} or ${PIECES_FILTER_ALLOWED}` })
+    }
+    const tags = payload.piecesTags
+    if (tags !== undefined && !Array.isArray(tags)) {
+        throw invalidClaims({ message: 'piecesTags must be an array of strings' })
+    }
+    const firstTag = Array.isArray(tags) ? values.optionalString({ value: tags[0] }) : undefined
+    return firstTag ?? null
 }
 
 function requiredId({ payload, key }: { payload: Record<string, unknown>, key: string }): string {
@@ -128,6 +150,7 @@ function invalidClaims({ message }: { message: string }): Error {
 
 export const externalToken = {
     verify: verifyToken,
+    parseClaims,
 }
 
 const DEFAULT_ROLE = 'Editor'
@@ -135,6 +158,8 @@ const DEFAULT_ROLES = ['Admin', 'Editor', 'Viewer']
 const CLOCK_TOLERANCE_SECONDS = 0
 const MAX_ID_LENGTH = 255
 const MAX_NAME_LENGTH = 255
+const PIECES_FILTER_NONE = 'NONE'
+const PIECES_FILTER_ALLOWED = 'ALLOWED'
 
 export type ExternalClaims = {
     externalUserId: string
@@ -143,7 +168,7 @@ export type ExternalClaims = {
     lastName: string
     roleName: string
     concurrencyPool: { key: string, limit: number } | undefined
-    pieceSetKey: string | undefined
+    pieceSetKey: string | null | undefined
 }
 
 export type VerifiedToken = {

@@ -7,7 +7,7 @@ Git sync and project releases. Serves the same REST API the web app's environmen
 - SSH remotes only (`git@host:path`). The key is checked with `git ls-remote` when the repository is connected and stored in `git_repo."sshPrivateKey"` sealed with the server key.
 - Every Git command runs the system `git` in a temporary folder with a temporary key file (`0600`) and an empty `known_hosts` (`StrictHostKeyChecking=accept-new`); the folder is deleted afterwards.
 - Like the server's outbound HTTP filter, a remote host that resolves to a private (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `fc00::/7`), loopback, link-local or metadata address is refused unless `AP_SSRF_ALLOW_LIST` (comma-separated) lists the host name, its IP or a CIDR that contains it. SSH connects to the address that was checked (the host name is kept as `HostKeyAlias`), so DNS cannot change it in between. For a self-hosted Git server on a private network, add it to `AP_SSRF_ALLOW_LIST`.
-- Only published flows are pushed (their published version). Deleting a flow or a table removes its file and commits, in the background, when the repository uses a `DEVELOPMENT` branch.
+- Only published flows are pushed (their published version); pushing a selection that includes an unpublished flow is refused. Deleting a flow or a table removes its file and commits, in the background, when the repository uses a `DEVELOPMENT` branch.
 
 ## Repository layout
 

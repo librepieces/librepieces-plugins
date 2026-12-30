@@ -50,6 +50,31 @@ export const agentStore = {
 
     hasPermission,
 
+    async assertCanManage({ ctx, user, row, action }: { ctx: ServerContext, user: AgentUser, row: Row, action: string }): Promise<void> {
+        if (db.str(row, 'ownerId') === user.userId) {
+            return
+        }
+        const role = await ctx.access.getRole({ userId: user.userId, projectId: db.str(row, 'projectId') })
+        if (role !== null && role.type === 'DEFAULT' && role.name === PROJECT_ADMIN_ROLE) {
+            return
+        }
+        throw http.forbidden({ message: `Only the agent's creator or a project admin can ${action} this agent` })
+    },
+
+    async nonMembers({ ctx, platformId, projectId, userIds }: { ctx: ServerContext, platformId: string, projectId: string, userIds: string[] }): Promise<string[]> {
+        const unique = [...new Set(userIds)]
+        if (unique.length === 0) {
+            return []
+        }
+        const rows = await ctx.database.query({ sql: 'SELECT "id" FROM "user" WHERE "id" = ANY($1::varchar[]) AND "platformId" = $2', params: [unique, platformId] })
+        const onPlatform = new Set(rows.map((row) => db.str(row, 'id')))
+        const checks = await Promise.all(unique.map(async (userId) => ({
+            userId,
+            member: onPlatform.has(userId) && (await ctx.access.getRole({ userId, projectId })) !== null,
+        })))
+        return checks.filter((check) => !check.member).map((check) => check.userId)
+    },
+
     config({ row, key }: { row: Row, key: 'draft' | 'published' }): AgentConfig | null {
         const value = db.record(row[key])
         if (value === null) {
@@ -133,6 +158,7 @@ async function isPlatformAdmin({ ctx, user }: { ctx: ServerContext, user: AgentU
     return row !== undefined && db.nullableStr(row, 'platformRole') === 'ADMIN'
 }
 
+const PROJECT_ADMIN_ROLE = 'Admin'
 const EMPTY_CONFIG: AgentConfig = { instructions: '', provider: null, providerConfigId: null, modelName: null, modelTierId: null, maxSteps: 20, tools: [], structuredOutput: [] }
 
 export type AgentUser = {

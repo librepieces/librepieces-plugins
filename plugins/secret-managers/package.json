@@ -1,0 +1,22 @@
+{
+  "name": "@librepieces-plugins/secret-managers",
+  "version": "0.2.0",
+  "description": "Secret managers for LibrePieces: connection values reference secrets kept in HashiCorp Vault, AWS Secrets Manager, CyberArk Conjur or 1Password, resolved on demand and cached for one hour",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "test": "esbuild src/providers/onepassword.test.ts --bundle --platform=node --format=cjs --external:@1password/sdk --outfile=dist/test/onepassword.test.cjs --log-level=warning && node --test dist/test/onepassword.test.cjs"
+  },
+  "librepieces": {
+    "id": "secret-managers",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  },
+  "dependencies": {
+    "@1password/sdk": "0.6.0",
+    "@aws-sdk/client-secrets-manager": "3.997.0",
+    "zod": "4.3.6"
+  }
+}

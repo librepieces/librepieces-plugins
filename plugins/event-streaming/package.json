@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/event-streaming",
+  "version": "0.1.0",
+  "description": "Turns on LibrePieces event streaming: platform admins send platform events to webhooks, OTLP collectors or handler flows",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "event-streaming",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

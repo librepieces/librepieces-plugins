@@ -8,7 +8,7 @@
   ],
   "librepieces": {
     "id": "smtp",
-    "sdk": "^0.1.0",
+    "sdk": "^0.2.0",
     "server": "dist/server.cjs"
   },
   "dependencies": {

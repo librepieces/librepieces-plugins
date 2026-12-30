@@ -1,0 +1,19 @@
+{
+  "name": "@librepieces-plugins/sso",
+  "version": "0.1.0",
+  "description": "Third-party sign-in for LibrePieces: Google, SAML 2.0 single sign-on, verified email domains and SSO providers",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "sso",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  },
+  "dependencies": {
+    "@node-saml/node-saml": "5.3.0",
+    "@xmldom/xmldom": "0.8.15",
+    "zod": "4.3.6"
+  }
+}

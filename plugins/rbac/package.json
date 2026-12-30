@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/rbac",
+  "version": "0.1.0",
+  "description": "Project members and project roles: built-in and custom roles enforced on every project",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "rbac",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

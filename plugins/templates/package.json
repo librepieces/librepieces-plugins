@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/templates",
+  "version": "0.1.0",
+  "description": "Lets platform admins create and edit their own flow templates (custom templates)",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "templates",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

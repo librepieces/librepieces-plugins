@@ -1,0 +1,14 @@
+{
+  "name": "@librepieces-plugins/workers",
+  "version": "0.1.0",
+  "description": "Turns on worker groups: projects and flows get their own queue and their own workers, started with AP_WORKER_GROUP_ID",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "librepieces": {
+    "id": "workers",
+    "sdk": "^0.2.0",
+    "server": "dist/server.cjs"
+  }
+}

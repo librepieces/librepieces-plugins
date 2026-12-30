@@ -1,4 +1,4 @@
-import { defineServerPlugin } from '@librepieces/plugin-sdk/server'
+import { BrandedMailMessage, defineServerPlugin } from '@librepieces/plugin-sdk/server'
 import nodemailer from 'nodemailer'
 import { templates } from './templates'
 
@@ -27,12 +27,21 @@ export default defineServerPlugin({
                     subject: mail.subject,
                     text: mail.text,
                     html: mail.html,
+                    ...replyToOf({ message }),
                 })
             },
         })
         ctx.log.info('SMTP mailer ready', { host: settings.host, port: settings.port })
     },
 })
+
+function replyToOf({ message }: { message: BrandedMailMessage }): { replyTo?: string | { name: string, address: string } } {
+    if (message.kind !== 'custom' || message.replyTo === undefined || message.replyTo === null) {
+        return {}
+    }
+    const { email, name } = message.replyTo
+    return { replyTo: name === null || name.trim().length === 0 ? email : { name, address: email } }
+}
 
 function readSettings({ env }: { env: NodeJS.ProcessEnv }): SmtpSettings | null {
     const host = nonEmpty({ value: env.AP_SMTP_HOST })

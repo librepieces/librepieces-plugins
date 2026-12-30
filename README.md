@@ -22,6 +22,7 @@ Activepieces with MIT code only. Every plugin here is written from scratch and i
 | [`environments`](plugins/environments) | Git sync, project releases and flow approvals | `environmentsEnabled` |
 | [`agents`](plugins/agents) | AI chat, memory, agents and the agent flow step | `chatEnabled`, `agentsEnabled` |
 | [`global-connections`](plugins/global-connections) | Connections created by platform admins and shared with chosen projects | `globalConnectionsEnabled` |
+| [`oauth-apps`](plugins/oauth-apps) | The platform's own OAuth2 apps (client ID and secret) for pieces that sign in with OAuth2 | `managePiecesEnabled` |
 | [`usage`](plugins/usage) | The Usage page: plan limits and credits used by project, with no billing | - |
 | [`local-authn`](plugins/local-authn) | Forgot password and email verification by emailed link | - |
 | [`workers`](plugins/workers) | Worker groups: projects and flows on their own queue and workers | `workerGroupsEnabled` |
@@ -47,7 +48,7 @@ and, only when it adds pages, a web bundle, declared in its `package.json`:
 The server half gets SQL on the LibrePieces database (its own tables and migrations, no ORM), encrypted secrets,
 a Redis cache, outbound HTTP through the SSRF filter, routes (under `/api/v1/plugins/<id>`, or on the core
 paths with `mount: 'api'`), interval jobs, events, the mailer, plan flags and limits, flag overrides, and the
-extension points (access, auth, directory, credentials, pieces, templates, files, projects, agents). The web
+extension points (access, auth, directory, credentials, pieces, templates, files, projects, agents, oauth2). The web
 half adds pages under `/plugins/<id>/...`, sidebar items and translations, and builds its screens with the UI
 kit the host passes in.
 
@@ -62,7 +63,7 @@ plugins below has one.
 | `AP_SMTP_HOST`, `AP_SMTP_PORT`, `AP_SMTP_USERNAME`, `AP_SMTP_PASSWORD` | Required; without all four no email is sent |
 | `AP_SMTP_SENDER_EMAIL` | Sender address (defaults to the username) |
 | `AP_SMTP_SENDER_NAME` | Sender name |
-| `AP_SMTP_TLS_REJECT_UNAUTHORIZED` | `false` accepts a self-signed certificate |
+| `AP_SMTP_TLS_REJECT_UNAUTHORIZED` | `false` accepts a self-signed certificate (fork addition, not in the upstream docs) |
 
 Port 465 uses TLS from the start; other ports upgrade with STARTTLS when the server offers it. A `custom` message
 with `replyTo` (agent emails set it to the requesting user) gets a `Reply-To` header.
@@ -107,13 +108,14 @@ concurrency pools.
 
 | Variable | Description |
 |---|---|
-| `AP_TEAM_PROJECTS_LIMIT` | Maximum number of team projects per platform; empty means no limit |
+| `AP_TEAM_PROJECTS_LIMIT` | Maximum number of team projects per platform; empty means no limit (fork addition, not in the upstream docs) |
 
 ## RBAC
 
 Project members and project roles: the default Admin, Editor and Viewer, plus custom roles. Serves
 `/v1/project-members` and `/v1/project-roles`, enforces the role's permissions on every project route and flow
-operation, and shows the Members screens. Platform admins and operators act as project admins. No variables.
+operation, and shows the Members screens. Platform admins act as project Admin and operators as Editor in every
+project. No variables.
 
 ## SSO
 
@@ -144,9 +146,11 @@ Filters support `attr eq "value"` only; bulk, sort and etags are not supported.
 ## Embedding
 
 Signing keys (`/v1/signing-keys`), the token exchange `POST /v1/managed-authn/external-token` (an RS256 JWT
-signed with one of those keys, `kid` = key id; the token must carry `exp`, and its `role` and v4 `pieceSet` must
-exist before any user or project is created), and `POST /v1/embed-subdomain/allowed-embed-origins`. The embed
-SDK script is served at `<AP_FRONTEND_URL>/api/v1/plugins/embedding/sdk.js`. The custom embed hostname is Cloud
+signed with one of those keys, `kid` = key id; the token must carry `exp`, and its `role` must
+exist before any user or project is created; a v4 `pieceSet`, or the first of the v3 `piecesTags`, names the
+project's piece set, and a key that matches no set falls back to the platform's default set), and `POST /v1/embed-subdomain/allowed-embed-origins`. The embed
+SDK script is served at `<AP_FRONTEND_URL>/api/v1/plugins/embedding/sdk.js`: load it from there instead of the
+`cdn.activepieces.com` URL the upstream docs show. The custom embed hostname is Cloud
 only and not included. No variables.
 
 ## Secret managers
@@ -226,7 +230,19 @@ Platform-scope dedicated workers and execution priority are Cloud features and a
 Platform admins create app connections at platform scope (Platform Admin → Connections, `/v1/global-connections`,
 also with an API key) and choose the projects that may use them. Flows in those projects pick and run them like
 their own connections; project members cannot edit or delete them. The new and edit project dialogs set which
-global connections a project gets. Platform OAuth2 apps are a separate feature and are not included. No variables.
+global connections a project gets. Platform OAuth2 apps are the `oauth-apps` plugin. No variables.
+
+## OAuth2 apps
+
+Override OAuth2 apps: under Platform Admin → Catalogue → Pieces, a piece that signs in with OAuth2 can use the
+platform's own app instead of each person's. `GET /v1/oauth-apps` (any platform user: the connection dialog needs the
+client IDs), `POST /v1/oauth-apps` (`pieceName`, `clientId`, `clientSecret`; one app per piece, saving again replaces
+it) and `DELETE /v1/oauth-apps/:id` (platform admins, also with an API key). The client secret is stored encrypted in
+the core `oauth_app` table and never returned. Connections of type `PLATFORM_OAUTH2` claim and refresh their tokens
+through the plugin, with the stored secret, and the token requests go through the SSRF filter (a token endpoint on a
+private address needs `AP_SSRF_ALLOW_LIST`). A connection whose app was deleted, or whose client ID changed, fails
+its next refresh with `invalid_grant` and turns to error: reconnect it. Give the provider the Redirect URL the
+sheet shows. Needs SDK 0.3. No variables.
 
 ## Usage
 

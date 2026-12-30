@@ -31,8 +31,10 @@ export function gitSync({ ctx }: { ctx: ServerContext }): GitSync {
         const state = body.type === 'DELETE_FLOW' || body.type === 'DELETE_TABLE' ? null : await ctx.projects.exportState({ projectId: repo.projectId })
         if (body.type === 'PUSH_FLOW' && state !== null) {
             const published = new Set(state.flows.map((flow) => flow.externalId))
-            if (!body.externalFlowIds.some((externalId) => published.has(externalId))) {
-                throw pluginError({ status: 400, code: 'VALIDATION', params: { message: 'Only published flows can be pushed to Git' } })
+            const unpublished = body.externalFlowIds.filter((externalId) => !published.has(externalId))
+            if (body.externalFlowIds.length === 0 || unpublished.length > 0) {
+                const detail = unpublished.length === 0 ? '' : `. Not published: ${unpublished.join(', ')}`
+                throw pluginError({ status: 400, code: 'VALIDATION', params: { message: `Only published flows can be pushed to Git${detail}` } })
             }
         }
         await common.serialize({ key: repo.id, fn: async () => withPushRetry({ fn: async () => git.withWorkingTree({

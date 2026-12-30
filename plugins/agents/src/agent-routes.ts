@@ -58,6 +58,7 @@ export const agentRoutes = {
                 const user = http.user(request)
                 const body = http.body({ schema: CreateAgentRequest, request })
                 await agentStore.assertPermission({ ctx, user, projectId: body.projectId, permission: 'WRITE_AGENT' })
+                await assertSharesAreMembers({ ctx, platformId: user.platformId, projectId: body.projectId, userIds: body.sharedWithUserIds ?? [] })
                 const row = await insertAgent({ ctx, user, projectId: body.projectId, fields: body })
                 agentAudit.agentChanged({ ctx, action: 'agent.created', row, actor: { request } })
                 return { status: 201, body: agentStore.toApi({ row }) }
@@ -153,6 +154,13 @@ export const agentRoutes = {
                 const body = http.body({ schema: UpdateAgentRequest, request })
                 const current = await agentStore.readable({ ctx, user, id })
                 await agentStore.assertPermission({ ctx, user, projectId: db.str(current, 'projectId'), permission: 'WRITE_AGENT' })
+                if (changesSharing({ current, visibility: body.visibility, sharedWithUserIds: body.sharedWithUserIds })) {
+                    await agentStore.assertCanManage({ ctx, user, row: current, action: 'change who can see' })
+                }
+                if (body.sharedWithUserIds !== undefined) {
+                    const sharedBefore = db.strings(current, 'sharedWithUserIds')
+                    await assertSharesAreMembers({ ctx, platformId: user.platformId, projectId: db.str(current, 'projectId'), userIds: body.sharedWithUserIds.filter((userId) => !sharedBefore.includes(userId)) })
+                }
                 const row = await updateAgent({ ctx, id, platformId: user.platformId, changes: body })
                 agentAudit.agentChanged({ ctx, action: 'agent.updated', row, actor: { request } })
                 if (body.goLive !== false) {
@@ -173,6 +181,7 @@ export const agentRoutes = {
                 const row = await agentStore.readable({ ctx, user, id })
                 const projectId = db.str(row, 'projectId')
                 await agentStore.assertPermission({ ctx, user, projectId, permission: 'WRITE_AGENT' })
+                await agentStore.assertCanManage({ ctx, user, row, action: 'delete' })
                 const usage = await agentStore.publishedFlowsUsing({ tx: ctx.database, projectId, externalId: db.str(row, 'externalId') })
                 if (usage.total > 0) {
                     throw http.invalid({ message: `Published flows still use this agent: ${usage.names.join(', ')}` })
@@ -182,6 +191,31 @@ export const agentRoutes = {
                 await Promise.all(conversationIds.map(async (conversation) => ctx.agents.deleteConversationFiles({ platformId: user.platformId, conversationId: db.str(conversation, 'id') })))
                 agentAudit.agentChanged({ ctx, action: 'agent.deleted', row, actor: { request } })
                 return { status: 204 }
+            },
+        })
+
+        ctx.http.route({
+            method: 'POST',
+            path: '/agents/:id/unpublish',
+            mount: 'api',
+            access: 'platform-user',
+            handler: async (request) => {
+                const user = http.user(request)
+                const id = http.param({ request, name: 'id' })
+                const current = await agentStore.readable({ ctx, user, id })
+                const projectId = db.str(current, 'projectId')
+                await agentStore.assertPermission({ ctx, user, projectId, permission: 'WRITE_AGENT' })
+                if (current.published === null || current.published === undefined) {
+                    return { body: agentStore.toApi({ row: current }) }
+                }
+                const usage = await agentStore.publishedFlowsUsing({ tx: ctx.database, projectId, externalId: db.str(current, 'externalId') })
+                if (usage.total > 0) {
+                    throw http.invalid({ message: `Published flows still use this agent: ${usage.names.join(', ')}` })
+                }
+                await ctx.database.query({ sql: 'UPDATE "agent" SET "published" = NULL, "updated" = now() WHERE "id" = $1 AND "projectId" = $2', params: [id, projectId] })
+                const row = await agentStore.readable({ ctx, user, id })
+                agentAudit.agentChanged({ ctx, action: 'agent.unpublished', row, actor: { request } })
+                return { body: agentStore.toApi({ row }) }
             },
         })
 
@@ -213,6 +247,7 @@ export const agentRoutes = {
                 const row = await agentStore.readable({ ctx, user, id })
                 const sourceProjectId = db.str(row, 'projectId')
                 await agentStore.assertPermission({ ctx, user, projectId: sourceProjectId, permission: 'WRITE_AGENT' })
+                await agentStore.assertCanManage({ ctx, user, row, action: 'move' })
                 await agentStore.assertPermission({ ctx, user, projectId: body.projectId, permission: 'WRITE_AGENT' })
                 await assertSamePlatform({ ctx, projectId: body.projectId, platformId: user.platformId })
                 if (sourceProjectId === body.projectId) {
@@ -223,9 +258,11 @@ export const agentRoutes = {
                     throw http.invalid({ message: `Published flows still use this agent: ${usage.names.join(', ')}` })
                 }
                 const taken = await agentStore.findByExternalId({ tx: ctx.database, projectId: body.projectId, externalId: db.str(row, 'externalId') })
+                const sharedWith = db.strings(row, 'sharedWithUserIds')
+                const dropped = new Set(await agentStore.nonMembers({ ctx, platformId: user.platformId, projectId: body.projectId, userIds: sharedWith }))
                 await ctx.database.query({
-                    sql: 'UPDATE "agent" SET "projectId" = $2, "folderId" = NULL, "externalId" = $3, "updated" = now() WHERE "id" = $1',
-                    params: [id, body.projectId, taken === null ? db.str(row, 'externalId') : ctx.ids.newId()],
+                    sql: 'UPDATE "agent" SET "projectId" = $2, "folderId" = NULL, "externalId" = $3, "sharedWithUserIds" = $4::varchar[], "updated" = now() WHERE "id" = $1 AND "projectId" = $5',
+                    params: [id, body.projectId, taken === null ? db.str(row, 'externalId') : ctx.ids.newId(), sharedWith.filter((userId) => !dropped.has(userId)), sourceProjectId],
                 })
                 await ctx.database.query({ sql: 'UPDATE "agent_conversation" SET "projectId" = $2 WHERE "agentId" = $1 AND "source" <> \'FLOW_STEP\'', params: [id, body.projectId] })
                 return { body: agentStore.toApi({ row: await agentStore.readable({ ctx, user, id }) }) }
@@ -351,7 +388,7 @@ async function movePreview({ ctx, user, row, targetProjectId }: { ctx: ServerCon
     const tools = config?.tools ?? []
     const moving = db.str(row, 'projectId') !== targetProjectId
     const sharedWith = db.strings(row, 'sharedWithUserIds')
-    const losing = moving && sharedWith.length > 0 ? await countWithoutAccess({ ctx, projectId: targetProjectId, userIds: sharedWith }) : 0
+    const losing = moving ? (await agentStore.nonMembers({ ctx, platformId: user.platformId, projectId: targetProjectId, userIds: sharedWith })).length : 0
     return {
         blockedByPublishedFlows: await agentStore.publishedFlowsUsing({ tx: ctx.database, projectId: db.str(row, 'projectId'), externalId: db.str(row, 'externalId') }),
         mayCreateAgentsThere: await agentStore.hasPermission({ ctx, user, projectId: targetProjectId, permission: 'WRITE_AGENT' }),
@@ -371,16 +408,23 @@ async function movePreview({ ctx, user, row, targetProjectId }: { ctx: ServerCon
     }
 }
 
-async function countWithoutAccess({ ctx, projectId, userIds }: { ctx: ServerContext, projectId: string, userIds: string[] }): Promise<number> {
-    const rows = await ctx.database.query({
-        sql: `SELECT u."id" FROM "user" u
-              WHERE u."id" = ANY($2::varchar[])
-                AND u."platformRole" <> 'ADMIN'
-                AND NOT EXISTS (SELECT 1 FROM "project_member" pm WHERE pm."projectId" = $1 AND pm."userId" = u."id")
-                AND NOT EXISTS (SELECT 1 FROM "project" p WHERE p."id" = $1 AND p."ownerId" = u."id")`,
-        params: [projectId, userIds],
-    })
-    return rows.length
+async function assertSharesAreMembers({ ctx, platformId, projectId, userIds }: { ctx: ServerContext, platformId: string, projectId: string, userIds: string[] }): Promise<void> {
+    const outside = await agentStore.nonMembers({ ctx, platformId, projectId, userIds })
+    if (outside.length > 0) {
+        throw http.invalid({ message: `An agent can only be shared with members of its project. Not members: ${outside.join(', ')}` })
+    }
+}
+
+function changesSharing({ current, visibility, sharedWithUserIds }: { current: Row, visibility: string | undefined, sharedWithUserIds: string[] | undefined }): boolean {
+    if (visibility !== undefined && visibility !== db.str(current, 'visibility')) {
+        return true
+    }
+    if (sharedWithUserIds === undefined) {
+        return false
+    }
+    const before = new Set(db.strings(current, 'sharedWithUserIds'))
+    const after = new Set(sharedWithUserIds)
+    return before.size !== after.size || [...after].some((userId) => !before.has(userId))
 }
 
 async function readableProjectIds({ ctx, user, projectId }: { ctx: ServerContext, user: AgentUser, projectId: string | undefined }): Promise<string[]> {

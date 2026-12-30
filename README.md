@@ -27,6 +27,8 @@ Activepieces with MIT code only. Every plugin here is written from scratch and i
 
 Install only the plugins you want. Without a plugin the feature stays off, as in the Community Edition.
 
+Every plugin was tested end to end with LibrePieces: see the [test report](docs/test-report.md).
+
 ## How a plugin is built
 
 A plugin depends on `@librepieces/plugin-sdk` and nothing else from LibrePieces. It ships two bundles,

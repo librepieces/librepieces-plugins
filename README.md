@@ -52,6 +52,10 @@ extension points (access, auth, directory, credentials, pieces, templates, files
 half adds pages under `/plugins/<id>/...`, sidebar items and translations, and builds its screens with the UI
 kit the host passes in.
 
+Since SDK 0.4 a page can also open a WebSocket to its own server half (`ctx.http.websocket` on the server,
+`api.websocket` on the page). The host handles the upgrade, the sign-in and the access rule; the plugin owns
+what travels over it. See [docs/websockets.md](docs/websockets.md), which includes a noVNC example.
+
 A plugin replaces what the removed Enterprise code did, the way it did it: same environment variables, same
 endpoints, the screens that already exist. A web part is only for features upstream does not have. None of the
 plugins below has one.

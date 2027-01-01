@@ -56,6 +56,19 @@ Since SDK 0.4 a page can also open a WebSocket to its own server half (`ctx.http
 `api.websocket` on the page). The host handles the upgrade, the sign-in and the access rule; the plugin owns
 what travels over it. See [docs/websockets.md](docs/websockets.md), which includes a noVNC example.
 
+Since SDK 0.5 a settings page can live in Platform Admin instead of the main menu: give the page and its menu item
+`placement: 'platform-admin'`, and the item a `group` (`platform`, `integrations`, `resources`, `security`,
+`developers`, `operations` or `account`; default `platform`). The page opens at `/platform/plugins/<id><path>` in the
+admin layout, and the old `/plugins/<id><path>` redirects there.
+
+```tsx
+export default defineWebPlugin({
+    id: 'my-plugin',
+    pages: [{ path: '', access: 'platform-admin', title: 'My plugin', component: SettingsPage, placement: 'platform-admin' }],
+    menu: [{ label: 'My plugin', path: '', access: 'platform-admin', icon: MyIcon, placement: 'platform-admin', group: 'resources' }],
+})
+```
+
 A plugin replaces what the removed Enterprise code did, the way it did it: same environment variables, same
 endpoints, the screens that already exist. A web part is only for features upstream does not have. None of the
 plugins below has one.

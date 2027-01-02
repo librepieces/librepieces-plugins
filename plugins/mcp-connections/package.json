@@ -1,0 +1,21 @@
+{
+  "name": "@librepieces-plugins/mcp-connections",
+  "version": "0.1.0",
+  "description": "MCP connections for LibrePieces: MCP servers saved once per platform or project, the operations each one enables, and agents that pick a connection and the operations they may call",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "test": "esbuild src/mcp.test.ts --bundle --platform=node --format=cjs --outfile=dist/test/mcp.test.cjs --log-level=warning && node --test dist/test/mcp.test.cjs"
+  },
+  "librepieces": {
+    "id": "mcp-connections",
+    "sdk": "^0.6.0",
+    "server": "dist/server.cjs",
+    "web": "dist/web.js"
+  },
+  "dependencies": {
+    "zod": "4.3.6"
+  }
+}

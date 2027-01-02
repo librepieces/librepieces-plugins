@@ -26,6 +26,7 @@ Activepieces with MIT code only. Every plugin here is written from scratch and i
 | [`usage`](plugins/usage) | The Usage page: plan limits and credits used by project, with no billing | - |
 | [`local-authn`](plugins/local-authn) | Forgot password and email verification by emailed link | - |
 | [`workers`](plugins/workers) | Worker groups: projects and flows on their own queue and workers | `workerGroupsEnabled` |
+| [`mcp-connections`](plugins/mcp-connections) | MCP servers saved once and picked in agents, with the operations each agent may call | - |
 
 LibrePieces pins every plugin here in its `packages/librepieces/plugins/plugins.json`, and its Docker build
 installs them. Remove an entry to leave that feature off: without a plugin the feature stays off, as in the
@@ -69,9 +70,27 @@ export default defineWebPlugin({
 })
 ```
 
+Since SDK 0.6 a web plugin can also be a source of MCP servers for agents. List it in `agentMcpTools`: the agent's
+"Add MCP Server" dialog then starts with a choice between your sources and the manual form, and your `component`
+edits the tool. It gets the page props plus `projectId`, the `tool` being edited (or `null`), the names the agent
+already uses, and `save` / `cancel`. `save` takes an ordinary MCP tool (`toolName`, `serverUrl`, `auth`); the agent
+stores that and the worker calls it like any other server. `owns(tool)` tells the dialog which saved tools your editor
+reopens.
+
+```tsx
+export default defineWebPlugin({
+    id: 'my-plugin',
+    agentMcpTools: [{ id: 'saved', label: 'My servers', owns: (tool) => tool.serverUrl.includes('/plugins/my-plugin/mcp/'), component: Editor }],
+})
+```
+
+A plugin that serves MCP itself should answer on `/api/v1/plugins/<id>/mcp/<key>`: the worker calls that path on its
+own API address (127.0.0.1 next to the app, or its `AP_FRONTEND_URL`), never through the ingress. The server half can
+resolve secret manager references in its own values with `ctx.credentials.resolve` (SDK 0.6).
+
 A plugin replaces what the removed Enterprise code did, the way it did it: same environment variables, same
-endpoints, the screens that already exist. A web part is only for features upstream does not have. None of the
-plugins below has one.
+endpoints, the screens that already exist. A web part is only for features upstream does not have; so far that is
+`mcp-connections`.
 
 ## SMTP
 
@@ -282,6 +301,22 @@ The link's code is the core OTP (same table, expiry and guess limits); a wrong, 
 records `user.password.reset`; a verification records `user.email.verified`. Both are rate limited like sign-in
 (`AP_API_RATE_LIMIT_AUTHN_MAX`, `AP_API_RATE_LIMIT_AUTHN_WINDOW`). Sign-up is unchanged: on Community a new account
 is verified at once. The sign-in page shows "Forgot your password?" once SMTP is configured.
+
+## MCP connections
+
+A new feature with no upstream counterpart, so it has its own page: Platform Admin, Integrations, MCP connections.
+
+- A **connection** is an MCP server (streamable HTTP) saved once: a name, the projects it is for (all, or one), the
+  URL and its authentication (none, a bearer token or headers). Secrets are stored encrypted and never sent back to
+  the page; a value can be a secret manager reference, resolved on every call. Saving checks the server and lists
+  its operations. Only the operations you enable can be given to agents, and a new operation starts disabled.
+- In an agent, **Add MCP Server → Saved MCP connection** picks a connection and the enabled operations that agent
+  may call. The agent gets its own URL (`/api/v1/plugins/mcp-connections/mcp/<id>`) and token, not the server's
+  secret. The page lists which agents use a connection, with their last use, and revokes any of them.
+- Calls go through the plugin: it lists only the operations both enabled and granted, refuses any other call before
+  it reaches the server, adds the real credentials, and opens a new server session when the old one expired. The
+  worker reaches it on the internal API address. Requests to the server go through the SSRF filter; a server on a
+  private address needs `AP_SSRF_ALLOW_LIST`.
 
 ## Development
 

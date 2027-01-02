@@ -61,13 +61,6 @@
       "name": "@librepieces-plugins/local-authn",
       "version": "0.1.0",
     },
-    "plugins/mcp-connections": {
-      "name": "@librepieces-plugins/mcp-connections",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "4.3.6",
-      },
-    },
     "plugins/oauth-apps": {
       "name": "@librepieces-plugins/oauth-apps",
       "version": "0.1.0",
@@ -272,8 +265,6 @@
     "@librepieces-plugins/global-connections": ["@librepieces-plugins/global-connections@workspace:plugins/global-connections"],
 
     "@librepieces-plugins/local-authn": ["@librepieces-plugins/local-authn@workspace:plugins/local-authn"],
-
-    "@librepieces-plugins/mcp-connections": ["@librepieces-plugins/mcp-connections@workspace:plugins/mcp-connections"],
 
     "@librepieces-plugins/oauth-apps": ["@librepieces-plugins/oauth-apps@workspace:plugins/oauth-apps"],
 
